@@ -28,36 +28,26 @@ function RepairFormSheet({ request, history, onClose }) {
     }
     setDownloading(true);
     try {
-      const canvas = await window.html2canvas(sheetRef.current, {
-        scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
-      });
-      const imgData = canvas.toDataURL('image/jpeg', 0.92);
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const ratio = canvas.height / canvas.width;
-      const imgH = pageW * ratio;
-      if (imgH <= pageH) {
-        pdf.addImage(imgData, 'JPEG', 0, 0, pageW, imgH);
-      } else {
-        // multi-page slicing
-        const pageHpx = canvas.width * (pageH / pageW);
-        let y = 0;
-        while (y < canvas.height) {
-          const slice = document.createElement('canvas');
-          slice.width = canvas.width;
-          slice.height = Math.min(pageHpx, canvas.height - y);
-          const sctx = slice.getContext('2d');
-          sctx.fillStyle = '#fff';
-          sctx.fillRect(0, 0, slice.width, slice.height);
-          sctx.drawImage(canvas, 0, y, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
-          const sData = slice.toDataURL('image/jpeg', 0.92);
-          if (y > 0) pdf.addPage();
-          pdf.addImage(sData, 'JPEG', 0, 0, pageW, (slice.height / canvas.width) * pageW);
-          y += slice.height;
-        }
+      // each direct child of the sheet is one A4 page (page 1 = form, page 2 = photos)
+      const pages = Array.from(sheetRef.current.children);
+      let added = 0;
+      for (const el of pages) {
+        const canvas = await window.html2canvas(el, {
+          scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
+        });
+        const cw = canvas.width, ch = canvas.height;
+        if (!(cw > 0) || !(ch > 0)) continue;
+        let w = pageW, h = pageW * ch / cw;
+        if (h > pageH) { h = pageH; w = pageH * cw / ch; }   // never taller than A4
+        if (added > 0) pdf.addPage();
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (pageW - w) / 2, 0, w, h);
+        added++;
       }
+      if (!added) throw new Error('ไม่พบเนื้อหาใบแจ้งซ่อมสำหรับสร้าง PDF');
       pdf.save('ใบแจ้งซ่อม-' + (r.id || 'untitled') + '.pdf');
     } catch (e) {
       window.Swal && window.Swal.fire({ icon: 'error', title: 'สร้าง PDF ไม่สำเร็จ', text: String(e && e.message || e) });
@@ -161,7 +151,7 @@ function RepairFormSheet({ request, history, onClose }) {
       {/* Sheet area */}
       <div style={{ flex: 1, overflow: 'auto', padding: '20px', display: 'flex', justifyContent: 'center' }}>
         <div ref={sheetRef} style={{
-          width: '210mm', background: '#fff', color: INK,
+          width: '210mm', flexShrink: 0, alignSelf: 'flex-start', background: '#fff', color: INK,
           fontFamily: '"Sarabun", "Noto Sans Thai", sans-serif', fontSize: 11.5, lineHeight: 1.35,
           boxShadow: '0 30px 60px -20px rgba(0,0,0,0.6)',
         }}>
