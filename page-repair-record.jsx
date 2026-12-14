@@ -6,6 +6,9 @@ function PageRepairRecord({ db, setDb, nav }) {
     requestId: focusId,
     startDate: today(),
     endDate: today(),
+    startTime: '',
+    endTime: '',
+    prevention: '',
     detail: '',
     cause: '',
     solution: '',
@@ -132,6 +135,13 @@ function PageRepairRecord({ db, setDb, nav }) {
             <input type="date" className="input" value={form.endDate} onChange={e => set('endDate', e.target.value)} required />
           </Field>
 
+          <Field label="เวลาเริ่มซ่อม">
+            <input type="time" className="input" value={form.startTime} onChange={e => set('startTime', e.target.value)} />
+          </Field>
+          <Field label="เวลาซ่อมเสร็จ">
+            <input type="time" className="input" value={form.endTime} onChange={e => set('endTime', e.target.value)} />
+          </Field>
+
           <div style={{ gridColumn: '1/-1' }}>
             <Field label="รายละเอียดการซ่อม">
               <textarea className="textarea" value={form.detail} onChange={e => set('detail', e.target.value)} />
@@ -140,6 +150,12 @@ function PageRepairRecord({ db, setDb, nav }) {
           <div style={{ gridColumn: '1/-1' }}>
             <Field label="สาเหตุของปัญหา">
               <textarea className="textarea" value={form.cause} onChange={e => set('cause', e.target.value)} />
+            </Field>
+          </div>
+          <div style={{ gridColumn: '1/-1' }}>
+            <Field label="การป้องกันการเกิดซ้ำ">
+              <textarea className="textarea" value={form.prevention} onChange={e => set('prevention', e.target.value)}
+                        placeholder="สิ่งที่ทำเพื่อไม่ให้เกิดปัญหานี้ซ้ำ (เฉพาะเครื่องจักร Critical)..." />
             </Field>
           </div>
           <div style={{ gridColumn: '1/-1' }}>
