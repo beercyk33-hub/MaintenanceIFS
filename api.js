@@ -343,7 +343,7 @@
     { key: 'repairRequests', sheet: 'RepairRequests', newestFirst: true },
     { key: 'repairHistory',  sheet: 'RepairHistory',  newestFirst: true },
     { key: 'pmRecords',      sheet: 'PMRecords',      newestFirst: true },
-    { key: 'machines',       sheet: 'Machines' },
+    { key: 'machines',       sheet: 'Machines', splitBy: (m) => 'Machines_' + (String((m && m.area) || 'Other').replace(/[^A-Za-z0-9\u0E00-\u0E7F_-]+/g, '_').slice(0, 40) || 'Other') },
     { key: 'pmPlans',        sheet: 'PMPlan' },
     { key: 'technicians',    sheet: 'Technicians' },
   ];
@@ -351,6 +351,9 @@
   const QKEY = 'mifs.syncq.v1';
   const ADOPT_KEY = 'mifs.adopted';
   const BATCH = 40;
+
+  // Which sheet tab a record lives in (machines are split by area).
+  const sheetOf = (c, rec) => (c.splitBy ? c.splitBy(rec) : c.sheet);
 
   const isDemo = (key, r) =>
     (key === 'repairRequests' && /^RR-10\d{2}$/.test(String(r && r.id || ''))) ||
@@ -417,8 +420,9 @@
   const listeners = [];
   const persist = () => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch (e) {} };
   const emit = () => listeners.forEach(f => { try { f(Cloud.status()); } catch (e) {} });
-  function setQ(coll, id, op) {
-    q[coll.sheet + '|' + id] = { sheet: coll.sheet, key: coll.key, id: String(id), op, v: ++ver };
+  function setQ(coll, id, op, sheet) {
+    const sh = sheet || coll.sheet;
+    q[sh + '|' + id] = { sheet: sh, key: coll.key, id: String(id), op, v: ++ver };
   }
   function schedule(ms) {
     clearTimeout(timer);
@@ -446,9 +450,14 @@
         for (const r of next[c.key] || []) if (r && r.id != null) nm.set(String(r.id), r);
         for (const [id, r] of nm) {
           const p = pm.get(id);
-          if (!p || p !== r && JSON.stringify(p) !== JSON.stringify(r)) { setQ(c, id, 'upsert'); n++; }
+          if (!p) { setQ(c, id, 'upsert', sheetOf(c, r)); n++; continue; }
+          if (p !== r && JSON.stringify(p) !== JSON.stringify(r)) {
+            const ns = sheetOf(c, r), os = sheetOf(c, p);
+            if (ns !== os) setQ(c, id, 'remove', os);      // moved to another area tab
+            setQ(c, id, 'upsert', ns); n++;
+          }
         }
-        for (const id of pm.keys()) if (!nm.has(id)) { setQ(c, id, 'remove'); n++; }
+        for (const [id, r] of pm) if (!nm.has(id)) { setQ(c, id, 'remove', sheetOf(c, r)); n++; }
       }
       if (prev.settings !== next.settings && JSON.stringify(prev.settings) !== JSON.stringify(next.settings)) {
         setQ(SETTINGS, 'main', 'upsert'); n++;
@@ -517,11 +526,16 @@
       for (const c of COLLECTIONS) {
         let recs = (db[c.key] || []).filter(r => r && r.id != null && (opts.includeDemo || !isDemo(c.key, r)));
         if (c.newestFirst) recs = recs.slice().reverse();     // sheet keeps oldest → newest
-        for (let i = 0; i < recs.length; i += BATCH) {
-          const chunk = recs.slice(i, i + BATCH);
-          const r = await window.Api.upsertMany(c.sheet, 'id', chunk.map(x => toRow(x)));
-          if (!(r && r.ok)) return { ok: false, error: (r && r.error) || 'อัปโหลดไม่สำเร็จ (' + c.sheet + ')' };
-          done += chunk.length; tick();
+        const groups = {};
+        for (const rec of recs) (groups[sheetOf(c, rec)] = groups[sheetOf(c, rec)] || []).push(rec);
+        for (const sheet of Object.keys(groups)) {
+          const list = groups[sheet];
+          for (let i = 0; i < list.length; i += BATCH) {
+            const chunk = list.slice(i, i + BATCH);
+            const r = await window.Api.upsertMany(sheet, 'id', chunk.map(x => toRow(x)));
+            if (!(r && r.ok)) return { ok: false, error: (r && r.error) || 'อัปโหลดไม่สำเร็จ (' + sheet + ')' };
+            done += chunk.length; tick();
+          }
         }
       }
       // The settings row is written last: it marks the sheet as initialised.
@@ -564,7 +578,9 @@
           next[c.key] = c.newestFirst ? [...added, ...merged] : [...merged, ...added];
           continue;
         }
-        const pend = (id) => q[c.sheet + '|' + id];
+        const pidx = new Map();
+        for (const e of Object.values(q)) if (e.key === c.key) { const cur = pidx.get(e.id); if (!cur || e.op === 'upsert') pidx.set(e.id, e); }
+        const pend = (id) => pidx.get(String(id));
         let res = cloud
           .filter(r => !(pend(r.id) && pend(r.id).op === 'remove'))
           .map(r => (pend(r.id) && pend(r.id).op === 'upsert' && localMap.has(String(r.id))) ? localMap.get(String(r.id)) : r);
@@ -572,7 +588,7 @@
           if (!r || r.id == null || cloudIds.has(String(r.id))) return false;
           const p = pend(r.id);
           if (p && p.op === 'upsert') return true;                 // not sent yet
-          if (!adopted && !isDemo(c.key, r)) { setQ(c, r.id, 'upsert'); return true; }  // first sync on this device
+          if (!adopted && !isDemo(c.key, r)) { setQ(c, r.id, 'upsert', sheetOf(c, r)); return true; }  // first sync on this device
           return false;
         });
         res = c.newestFirst ? [...extras, ...res] : [...res, ...extras];
