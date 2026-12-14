@@ -383,6 +383,11 @@
       'พื้นที่': req.area || '', 'รหัสเครื่อง': req.machineId || '', 'ชื่อเครื่อง': req.machineName || '',
       'ผู้แจ้ง': req.reporter || '', 'อาการ/ปัญหา': req.symptom || '',
       'ความเร่งด่วน': req.urgency || '', 'สถานะ': req.status || '',
+      'หน่วยงาน/แผนกผู้แจ้ง': req.department || '',
+      'ผลกระทบ': [].concat(req.impacts || [], req.impactOther ? ['(' + req.impactOther + ')'] : []).join(', '),
+      'แนวทางซ่อมที่เสนอ': [].concat(req.repairMethods || [], req.repairOutside ? ['(' + req.repairOutside + ')'] : []).join(', '),
+      'LOCKOUT-TAGOUT': req.lockout || '',
+      'ต้นเหตุ (ผู้แจ้ง)': req.cause || '',
       'ผู้รับงาน': req.assignee || '', 'หมายเหตุ': req.note || '',
       'รูปแนบแจ้งซ่อม (จำนวน)': rp.length, 'รูปแนบแจ้งซ่อม (ลิงก์)': rp.join('\n'),
     };
@@ -397,6 +402,8 @@
     Object.assign(row, {
       'เลขที่บันทึกซ่อม': h.id || '', 'จำนวนครั้งที่บันทึกซ่อม': hists.length,
       'วันที่เริ่มซ่อม': h.startDate || '', 'วันที่ซ่อมเสร็จ': h.endDate || '',
+      'เวลาเริ่มซ่อม': h.startTime || '', 'เวลาซ่อมเสร็จ': h.endTime || '',
+      'การป้องกันการเกิดซ้ำ': h.prevention || '',
       'รายละเอียดงานซ่อม': h.detail || '', 'สาเหตุ': h.cause || '', 'วิธีแก้ไข': h.solution || '',
       'อะไหล่ที่ใช้': h.parts || '', 'ค่าใช้จ่าย': h.cost === undefined || h.cost === null ? '' : h.cost,
       'ช่างผู้ซ่อม': h.technician || '', 'ผลการทดสอบ': h.testResult || '', 'สถานะเครื่องหลังซ่อม': h.afterStatus || '',
