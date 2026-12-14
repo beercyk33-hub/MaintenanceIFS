@@ -1,7 +1,6 @@
-// ใบแจ้งซ่อม / แจ้งดำเนินการ — modern card-based sheet (replaces the paper-form layout).
-// Pulls the same data as before (request + matched repairHistory) but presents it as a
-// clean, brand-coloured report with section cards, status chips, and photo galleries.
-// Still printable: html2canvas + jsPDF rasterise the whole sheet into an A4 PDF.
+// ใบแจ้งซ่อม / แจ้งดำเนินการ — follows the company's paper form (Ex-Eng-101-14) block by block.
+// Page 1 is the form itself (fixed A4); photos, if any, go on the following page(s).
+// Printable: html2canvas + jsPDF rasterise the sheet into an A4 PDF.
 
 function RepairFormSheet({ request, history, onClose }) {
   const sheetRef = React.useRef(null);
@@ -14,29 +13,11 @@ function RepairFormSheet({ request, history, onClose }) {
   const reqPhotos   = r.photos || [];
   const closePhotos = h.photos || [];
 
+  const FORM_CODE = 'Ex-Eng-101-14';
+  const EFFECTIVE = 'Effective date : 16/11/2020_1/1';
   const fmtD = (s) => s ? new Date(s).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
+  const fmtN = (s) => s ? new Date(s).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
   const fmtDS = (s) => s ? new Date(s).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
-
-  const URGENCY = {
-    'ฉุกเฉิน':  { bg: '#fde2e7', fg: '#b3173f', label: 'ฉุกเฉิน' },
-    'สูง':      { bg: '#fdebd5', fg: '#a04a00', label: 'เร่งด่วน' },
-    'ปานกลาง':  { bg: '#e2eefd', fg: '#1d4eaf', label: 'ปานกลาง' },
-    'ต่ำ':      { bg: '#e6f4ea', fg: '#0a6e2c', label: 'ไม่เร่งด่วน' },
-  };
-  const STATUS = {
-    'ซ่อมเสร็จ':       { bg: '#d6f1e0', fg: '#0a6e2c', label: 'ปิดงานเรียบร้อย' },
-    'กำลังดำเนินการ':  { bg: '#dbeafe', fg: '#1d4eaf', label: 'กำลังซ่อม' },
-    'รออะไหล่':        { bg: '#fde6c0', fg: '#a04a00', label: 'รออะไหล่' },
-    'รอรับงาน':        { bg: '#f1f3f6', fg: '#3a3f48', label: 'รอรับงาน' },
-    'ยกเลิก':          { bg: '#f1f3f6', fg: '#7b8390', label: 'ยกเลิก' },
-  };
-  const urgencyChip = URGENCY[r.urgency] || URGENCY['ปานกลาง'];
-  const statusChip  = STATUS[r.status] || STATUS['รอรับงาน'];
-
-  // Duration in days when both repair dates exist
-  const repairDays = (h.startDate && h.endDate)
-    ? (Math.round((new Date(h.endDate) - new Date(h.startDate)) / 86400000) + 1)
-    : null;
 
   // PDF download — capture and fit to A4, multi-page if needed.
   const downloadPdf = async () => {
@@ -85,55 +66,51 @@ function RepairFormSheet({ request, history, onClose }) {
     }
   };
 
-  // === Sub-components (light-themed for print) ===
+  // === Paper-form building blocks (black on white, thin borders) ===
+  const INK = '#111', LINE = '#222';
+  const has = (arr, k) => Array.isArray(arr) && arr.includes(k);
+  const impacts = r.impacts || [];
+  const methods = r.repairMethods || [];
+  const ap = (r.approvals && !r.approvals.legacy) ? r.approvals : {};
+  const slot = (key) => ap[key] || {};
+  const approved = (key) => slot(key).status === 'approved';
+  const sig = (key) => approved(key) ? { name: slot(key).name, date: slot(key).date } : { name: '', date: '' };
 
-  const Section = ({ title, accent = '#1d4eaf', icon, children, action }) => (
-    <div style={{
-      background: '#fff', border: '1px solid #e5e8ee', borderRadius: 10,
-      padding: '12px 14px', marginBottom: 10,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-        {icon && (
-          <div style={{
-            width: 22, height: 22, borderRadius: 6,
-            background: accent + '18', color: accent,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 13, fontWeight: 700,
-          }}>{icon}</div>
-        )}
-        <div style={{ fontWeight: 700, color: '#1a1f2b', fontSize: 12.5, letterSpacing: 0.2 }}>{title}</div>
-        <div style={{ flex: 1, borderBottom: '1px dashed #e0e4eb', marginTop: 2 }}></div>
-        {action}
-      </div>
-      {children}
-    </div>
-  );
-
-  const Chip = ({ bg, fg, children, big }) => (
+  const Box = ({ on }) => (
     <span style={{
-      display: 'inline-flex', alignItems: 'center',
-      padding: big ? '4px 12px' : '2px 8px',
-      borderRadius: 999, background: bg, color: fg,
-      fontSize: big ? 11.5 : 10.5, fontWeight: 700, lineHeight: 1.4,
-    }}>{children}</span>
+      display: 'inline-flex', width: 13, height: 13, border: '1.3px solid ' + INK, borderRadius: 2,
+      alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle', flexShrink: 0, background: '#fff',
+    }}>
+      {on && <svg width="10" height="10" viewBox="0 0 10 10"><polyline points="1.5,5.5 4,8 8.5,2" fill="none" stroke={INK} strokeWidth="1.8" /></svg>}
+    </span>
   );
-
-  const InfoCell = ({ label, value, mono }) => (
-    <div style={{ minWidth: 0 }}>
-      <div style={{ fontSize: 9.5, color: '#7b8390', fontWeight: 600, letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 2 }}>{label}</div>
-      <div style={{ fontSize: 12, color: '#1a1f2b', fontWeight: 600, fontFamily: mono ? '"SF Mono", Menlo, Consolas, monospace' : 'inherit', wordBreak: 'break-word' }}>
-        {value || <span style={{ color: '#b8bdc7', fontWeight: 400 }}>—</span>}
-      </div>
-    </div>
+  const Check = ({ on, children, style }) => (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginRight: 14, ...style }}>
+      <Box on={on} /><span>{children}</span>
+    </span>
   );
-
+  // value printed on a dotted line
+  const Fill = ({ children, w, style }) => (
+    <span style={{
+      display: 'inline-block', minWidth: w || 60, borderBottom: '1px dotted #555', padding: '0 4px', textAlign: 'center',
+      lineHeight: 1.25, ...style,
+    }}>{children || ' '}</span>
+  );
+  // multi-line text over ruled lines
+  const Lines = ({ text, rows = 2, style }) => (
+    <div style={{
+      lineHeight: '20px', minHeight: rows * 20, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+      backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0, transparent 19px, #777 19px, #777 20px)',
+      ...style,
+    }}>{text || ''}</div>
+  );
+  const Row = ({ children, style }) => (
+    <div style={{ padding: '4px 8px', borderBottom: '1px solid ' + LINE, ...style }}>{children}</div>
+  );
   const PhotoGrid = ({ photos }) => (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
       {photos.map(p => (
-        <div key={p.id} style={{
-          border: '1px solid #e0e4eb', borderRadius: 6, overflow: 'hidden',
-          height: 120, background: '#fafafa', position: 'relative',
-        }}>
+        <div key={p.id} style={{ border: '1px solid #999', height: 150, background: '#fafafa' }}>
           <img src={(window.photoSrc ? window.photoSrc(p) : (p.url || p.dataUrl))} alt={p.name} crossOrigin="anonymous"
                style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         </div>
@@ -141,18 +118,20 @@ function RepairFormSheet({ request, history, onClose }) {
     </div>
   );
 
-  // Signatures — pulled from the approval workflow when available, otherwise blank.
-  const ap = (r.approvals && !r.approvals.legacy) ? r.approvals : {};
-  const sigOf = (key) => {
-    const slot = ap[key];
-    return slot && slot.status === 'approved' ? { name: slot.name, date: slot.date } : { name: '', date: '' };
-  };
+  const urgent = r.urgency === 'สูง' || r.urgency === 'ฉุกเฉิน';
+  const solutionText = [h.solution, h.detail && h.detail !== h.solution ? h.detail : '', h.parts ? 'อะไหล่: ' + h.parts : '']
+    .filter(Boolean).join('\n');
+  const requestCause = r.cause || h.cause || '';
+  const goldenNeeded = !!(ap.safety && Array.isArray(ap.safety.goldenRules) && ap.safety.goldenRules.some(Boolean));
+  const cooRejected = slot('coo').status === 'rejected';
+  const timeText = (d, t) => [d ? fmtN(d) : '', t || ''].filter(Boolean).join(' เวลา ');
+
   const signatures = [
-    { role: 'ผู้แจ้ง',           ...{ name: r.reporter, date: r.date } },
-    { role: 'ผจก. แผนก',         ...sigOf('deptManager') },
-    { role: 'QA (ความเสี่ยง)',   ...sigOf('qaRisk') },
-    { role: 'Safety (Golden Rules)', ...sigOf('safety') },
-    { role: 'COO อนุมัติ',       ...sigOf('coo') },
+    { role: 'ผู้แจ้ง',                  name: r.reporter, date: r.date },
+    { role: 'QA / Safety',              ...(approved('safety') ? sig('safety') : sig('qaRisk')) },
+    { role: 'ช่างซ่อมบำรุง',            name: h.technician, date: closed ? h.endDate : '' },
+    { role: 'ผจก.ซ่อมบำรุง/วิศวกรรม',   ...sig('deptManager') },
+    { role: 'ผู้จัดการทั่วไป',          ...sig('coo') },
   ];
 
   return (
@@ -182,238 +161,215 @@ function RepairFormSheet({ request, history, onClose }) {
       {/* Sheet area */}
       <div style={{ flex: 1, overflow: 'auto', padding: '20px', display: 'flex', justifyContent: 'center' }}>
         <div ref={sheetRef} style={{
-          width: '210mm', minHeight: '297mm',
-          background: 'linear-gradient(180deg, #f7f9fc 0%, #ffffff 200px)',
-          color: '#1a1f2b',
-          padding: '14mm 12mm', fontFamily: '"Sarabun", "Noto Sans Thai", sans-serif',
-          fontSize: 12, lineHeight: 1.5,
+          width: '210mm', background: '#fff', color: INK,
+          fontFamily: '"Sarabun", "Noto Sans Thai", sans-serif', fontSize: 11.5, lineHeight: 1.35,
           boxShadow: '0 30px 60px -20px rgba(0,0,0,0.6)',
         }}>
-          {/* === HEADER === */}
-          <div style={{
-            display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'flex-start',
-            padding: '14px 16px', borderRadius: 12,
-            background: 'linear-gradient(135deg, #1d4eaf 0%, #2b6bd6 50%, #3b89ee 100%)',
-            color: '#fff', marginBottom: 14,
-            boxShadow: '0 10px 24px -12px rgba(29,78,175,0.4)',
-          }}>
-            <div>
-              <div style={{ fontSize: 10.5, opacity: 0.85, fontWeight: 600, letterSpacing: 1 }}>
-                MAINTENANCE IFS · REPAIR REQUEST
+          {/* ================= PAGE 1 : THE FORM ================= */}
+          <div style={{ height: '297mm', boxSizing: 'border-box', padding: '9mm 10mm 8mm', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9.5, marginBottom: 2 }}>
+              <div>
+                <div style={{ fontWeight: 600 }}>บริษัท อินดัสเทรียล ฟู้ด ซัพพลาย จำกัด</div>
+                <div>INDUSTRIAL FOODS SUPPLY CO.,LTD</div>
               </div>
-              <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>
+              <div style={{ fontWeight: 600 }}>{FORM_CODE}</div>
+            </div>
+
+            <div style={{ border: '1.3px solid ' + LINE, flex: 1, display: 'flex', flexDirection: 'column' }}>
+              <div style={{ textAlign: 'center', fontWeight: 800, fontSize: 15, padding: '5px 0', borderBottom: '1px solid ' + LINE }}>
                 ใบแจ้งซ่อม / แจ้งดำเนินการ
               </div>
-              <div style={{ fontSize: 11, opacity: 0.92, marginTop: 4 }}>
-                บริษัท อินดัสเทรียล ฟู้ด ซัพพลาย จำกัด · ฝ่ายซ่อมบำรุง
+
+              {/* หน่วยงาน / ไลน์ / เลขที่ */}
+              <Row style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                <span>หน่วยงาน/แผนก : <Fill w={150}>{r.department}</Fill></span>
+                <span>ไลน์ : <Fill w={90}>{r.area}</Fill></span>
+                <span style={{ marginLeft: 'auto' }}>หมายเลขใบแจ้งซ่อม <Fill w={100} style={{ fontWeight: 700 }}>{r.id}</Fill></span>
+              </Row>
+
+              {/* เครื่องจักร / อาการ */}
+              <Row>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+                  <span>เครื่องจักร/อุปกรณ์ : <Fill w={250}>{r.machineName}</Fill></span>
+                  <span style={{ marginLeft: 'auto' }}>หมายเลข <Fill w={110}>{r.machineId}</Fill></span>
+                </div>
+                <div style={{ marginTop: 3 }}>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <span style={{ whiteSpace: 'nowrap', paddingLeft: 24 }}>อาการเสีย :</span>
+                    <Lines text={r.symptom} rows={3} style={{ flex: 1 }} />
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', justifyContent: 'flex-end', marginTop: 4 }}>
+                  <span>ผู้แจ้ง : <Fill w={130}>{r.reporter}</Fill> (หัวหน้างาน)</span>
+                  <span>วันที่ <Fill w={90}>{fmtN(r.date)}</Fill></span>
+                </div>
+              </Row>
+
+              {/* ผลกระทบ */}
+              <Row>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 0' }}>
+                  <b style={{ marginRight: 14 }}>ผลกระทบ</b>
+                  <Check on={has(impacts, 'Safety')}>Safety</Check>
+                  <Check on={has(impacts, 'Quality')}>Quality</Check>
+                  <Check on={has(impacts, 'Minor Stop')}>Minor Stop</Check>
+                  <Check on={has(impacts, 'Breakdown')}>Breakdown</Check>
+                  <Check on={has(impacts, 'อื่นๆ')}>อื่นๆ <Fill w={110}>{r.impactOther}</Fill></Check>
+                </div>
+                <div style={{ fontSize: 9.5, marginTop: 3, textAlign: 'center' }}>
+                  ( 1. Minor flow  2. Lack of basic condition  3. Hard of reach  4. Sources of contaminate  5. Unnecessary item )
+                </div>
+              </Row>
+
+              {/* ต้นเหตุ */}
+              <Row>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>ต้นเหตุ/สาเหตุของอาการเสีย :</span>
+                  <Lines text={requestCause} rows={3} style={{ flex: 1 }} />
+                </div>
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'baseline', marginTop: 4 }}>
+                  <span>เจ้าของพื้นที่ : <Fill w={150}>{sig('deptManager').name}</Fill> (ผจก.แผนก/ผจก.)</span>
+                </div>
+                <div style={{ textAlign: 'right', marginTop: 2 }}>
+                  วันที่ <Fill w={100}>{fmtN(sig('deptManager').date)}</Fill>
+                </div>
+              </Row>
+
+              {/* ความเร่งด่วน / Golden rules / ความปลอดภัย / อนุมัติ */}
+              <Row style={{ padding: '5px 8px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', rowGap: 6, alignItems: 'center' }}>
+                  <b>ความเร่งด่วน</b>
+                  <div><Check on={urgent}>เร่งด่วน</Check><Check on={!urgent}>ไม่เร่งด่วน</Check></div>
+
+                  <b>10 GOLDEN RULES</b>
+                  <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
+                    <Check on={goldenNeeded}>จำเป็น</Check><Check on={approved('safety') && !goldenNeeded}>ไม่จำเป็น</Check>
+                    <span style={{ marginLeft: 8 }}>QA : <Fill w={110}>{sig('qaRisk').name}</Fill></span>
+                    {slot('qaRisk').riskLevel && <span style={{ marginLeft: 6 }}>(ความเสี่ยง {slot('qaRisk').riskLevel})</span>}
+                    <span style={{ marginLeft: 'auto' }}>วันที่ <Fill w={80}>{fmtN(sig('qaRisk').date)}</Fill></span>
+                  </div>
+
+                  <b>ความปลอดภัยในการทำงาน</b>
+                  <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
+                    <Check on={approved('safety')}>จำเป็น</Check><Check on={false}>ไม่จำเป็น</Check>
+                    <span style={{ marginLeft: 8 }}>Safety : <Fill w={110}>{sig('safety').name}</Fill></span>
+                    <span style={{ marginLeft: 'auto' }}>วันที่ <Fill w={80}>{fmtN(sig('safety').date)}</Fill></span>
+                  </div>
+
+                  <span></span>
+                  <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
+                    <Check on={approved('coo')}>อนุมัติซ่อม</Check><Check on={cooRejected}>ไม่อนุมัติซ่อม</Check>
+                    <span style={{ marginLeft: 8 }}>ผู้อนุมัติ : <Fill w={110}>{slot('coo').status && slot('coo').status !== 'pending' ? slot('coo').name : ''}</Fill> (ผู้จัดการทั่วไป)</span>
+                  </div>
+                </div>
+              </Row>
+
+              {/* รายละเอียดการซ่อม */}
+              <Row>
+                <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', rowGap: 6, alignItems: 'center' }}>
+                  <b>รายละเอียดการซ่อม</b>
+                  <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
+                    <Check on={has(methods, 'ในพื้นที่')}>ในพื้นที่</Check>
+                    <Check on={has(methods, 'Workshop')}>Workshop</Check>
+                    <Check on={has(methods, 'ส่งภายนอก')}>ส่งภายนอก <Fill w={100}>{r.repairOutside}</Fill></Check>
+                  </div>
+                  <span></span>
+                  <div>
+                    <Check on={has(methods, 'เปลี่ยน Part')}>เปลี่ยน Part</Check>
+                    <Check on={has(methods, 'ปรับแต่ง')}>ปรับแต่ง</Check>
+                    <Check on={has(methods, 'Modify')}>Modify</Check>
+                  </div>
+                  <b>LOCKOUT-TAGOUT</b>
+                  <div><Check on={r.lockout === 'จำเป็น'}>จำเป็น</Check><Check on={r.lockout === 'ไม่จำเป็น'}>ไม่จำเป็น</Check></div>
+                  <span style={{ textAlign: 'right', paddingRight: 8 }}>อื่นๆ</span>
+                  <Fill w={300} style={{ textAlign: 'left', display: 'block' }}>{r.repairOther}</Fill>
+                </div>
+              </Row>
+
+              {/* ผลการซ่อม */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 8, padding: '8px', flex: 1, minHeight: 0 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ border: '1px solid ' + LINE, padding: '4px 6px', flex: 1 }}>
+                    <div style={{ fontWeight: 600 }}>รายการที่ซ่อมแก้ไข</div>
+                    <Lines text={solutionText} rows={6} />
+                  </div>
+                  <div style={{ border: '1px solid ' + LINE, padding: '4px 6px' }}>
+                    <div style={{ display: 'flex', gap: 12 }}>
+                      <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>เวลาซ่อม</span><Fill w={110} style={{ fontSize: 10.5 }}>{timeText(h.startDate, h.startTime)}</Fill>
+                      <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>เวลาซ่อมเสร็จ</span><Fill w={110} style={{ fontSize: 10.5 }}>{timeText(h.endDate, h.endTime)}</Fill>
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ border: '1px solid ' + LINE, padding: '4px 6px', flex: 1 }}>
+                    <div style={{ fontWeight: 600 }}>ต้นเหตุของปัญหา</div>
+                    <Lines text={h.cause} rows={4} />
+                  </div>
+                  <div style={{ border: '1px solid ' + LINE, padding: '4px 6px', flex: 1 }}>
+                    <div style={{ fontWeight: 600 }}>การป้องกันการเกิดซ้ำ</div>
+                    <Lines text={h.prevention} rows={4} />
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ padding: '0 8px 4px', fontSize: 10 }}>
+                หมายเหตุ : เวลาซ่อม, ต้นเหตุปัญหา, การป้องกันการเกิดซ้ำ ลงเฉพาะกรณีเครื่องจักร Critical เท่านั้น
+                {r.note ? <span style={{ marginLeft: 8 }}>· {r.note}</span> : null}
+              </div>
+
+              {/* การตรวจรับงาน */}
+              <Row style={{ borderTop: '1px solid ' + LINE, borderBottom: '1px solid ' + LINE }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', alignItems: 'center', rowGap: 4 }}>
+                  <div><b>การตรวจรับงาน</b><div style={{ fontSize: 10 }}>(ผู้แจ้ง)</div></div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 0' }}>
+                    <Check on={closed}>พื้นที่สะอาด</Check>
+                    <Check on={closed}>ไม่มีเครื่องมือตกค้าง</Check>
+                    <Check on={closed && h.afterStatus === 'ใช้งานได้'}>เครื่องจักร/อุปกรณ์ใช้งานได้ปกติ</Check>
+                  </div>
+                  <span></span>
+                  <div><Check on={false}>อื่นๆ <Fill w={260}>{closed && h.afterStatus && h.afterStatus !== 'ใช้งานได้' ? h.afterStatus : ''}</Fill></Check></div>
+                </div>
+              </Row>
+
+              {/* ตรวจออกท้าย */}
+              <div style={{ padding: '4px 8px 6px' }}>
+                <div style={{ fontWeight: 700, marginBottom: 2 }}>ตรวจออกท้าย</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
+                  {signatures.map((s, i) => (
+                    <div key={i} style={{ textAlign: 'center', fontSize: 10.5 }}>
+                      <div style={{ height: 30, borderBottom: '1px dotted #555', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 1 }}>{s.name || ''}</div>
+                      <div style={{ fontWeight: 600, marginTop: 2 }}>{s.role}</div>
+                      <div style={{ fontSize: 9.5 }}>วันที่ <Fill w={62} style={{ fontSize: 9.5 }}>{fmtN(s.date)}</Fill></div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 10, opacity: 0.8, fontWeight: 600, letterSpacing: 0.6 }}>เลขใบงาน</div>
-              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: '"SF Mono", Menlo, Consolas, monospace', marginTop: 2 }}>{r.id}</div>
-              <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
-                <Chip bg="rgba(255,255,255,0.22)" fg="#fff" big>{urgencyChip.label}</Chip>
-                <Chip bg="rgba(255,255,255,0.22)" fg="#fff" big>{statusChip.label}</Chip>
-              </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 8.5, marginTop: 3 }}>
+              <span>{EFFECTIVE}</span>
+              <span>สร้างโดยระบบ Maintenance IFS · {fmtDS(new Date().toISOString().slice(0, 10))}</span>
             </div>
           </div>
 
-          {/* === MACHINE + REPORTER === */}
-          <Section title="ข้อมูลเครื่องจักรและผู้แจ้ง" accent="#1d4eaf" icon="i">
-            <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 1fr 1fr', gap: 12 }}>
-              <div style={{
-                background: '#1d4eaf', color: '#fff', borderRadius: 10, padding: '14px 10px',
-                display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center',
-              }}>
-                <div style={{ fontSize: 9.5, opacity: 0.85, letterSpacing: 0.6, fontWeight: 600 }}>พื้นที่</div>
-                <div style={{ fontSize: 22, fontWeight: 800, marginTop: 2, fontFamily: '"SF Mono", Menlo, Consolas, monospace' }}>{r.area || '—'}</div>
-              </div>
-              <InfoCell label="รหัสเครื่อง" value={r.machineId} mono />
-              <InfoCell label="ชื่อเครื่อง" value={r.machineName} />
-              <InfoCell label="ผู้แจ้งซ่อม" value={r.reporter} />
-              <div></div>
-              <InfoCell label="วันที่แจ้ง" value={fmtD(r.date) + (r.time ? ' · ' + r.time + ' น.' : '')} />
-              <InfoCell label="ผู้รับผิดชอบงาน" value={r.assignee} />
-              <InfoCell label="หมายเหตุ" value={r.note} />
+          {/* ================= PAGE 2 : PHOTOS (only when there are any) ================= */}
+          {(reqPhotos.length > 0 || closePhotos.length > 0) && (
+            <div style={{ minHeight: '297mm', boxSizing: 'border-box', padding: '12mm 10mm' }}>
+              <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 2 }}>เอกสารแนบ : ภาพประกอบใบแจ้งซ่อม {r.id}</div>
+              <div style={{ fontSize: 10.5, marginBottom: 10 }}>{r.machineId} · {r.machineName}</div>
+              {reqPhotos.length > 0 && (
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 4 }}>ภาพอาการเสีย (ตอนแจ้งซ่อม) · {reqPhotos.length} ภาพ</div>
+                  <PhotoGrid photos={reqPhotos} />
+                </div>
+              )}
+              {closePhotos.length > 0 && (
+                <div>
+                  <div style={{ fontWeight: 700, marginBottom: 4 }}>ภาพหลังการซ่อม (ตอนปิดงาน) · {closePhotos.length} ภาพ</div>
+                  <PhotoGrid photos={closePhotos} />
+                </div>
+              )}
             </div>
-          </Section>
-
-          {/* === SYMPTOM + IMPACT === */}
-          <Section title="อาการเสีย / ผลกระทบ" accent="#b3173f" icon="!">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 220px', gap: 12 }}>
-              <div style={{
-                background: '#fff8f8', border: '1px solid #f6dadf', borderRadius: 10,
-                padding: '10px 12px', minHeight: 70,
-              }}>
-                <div style={{ fontSize: 9.5, color: '#b3173f', fontWeight: 700, letterSpacing: 0.5, marginBottom: 4 }}>อาการที่พบ</div>
-                <div style={{ fontSize: 13, fontWeight: 500, color: '#1a1f2b', whiteSpace: 'pre-wrap' }}>
-                  {r.symptom || <span style={{ color: '#b8bdc7' }}>(ไม่ระบุ)</span>}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: 9.5, color: '#7b8390', fontWeight: 600, letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>ระดับผลกระทบ</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  <Chip bg={urgencyChip.bg} fg={urgencyChip.fg} big>● {urgencyChip.label}</Chip>
-                  {r.urgency === 'ฉุกเฉิน' && <Chip bg="#fde2e7" fg="#b3173f">Breakdown</Chip>}
-                  {(r.urgency === 'สูง' || r.urgency === 'ฉุกเฉิน') && <Chip bg="#fdebd5" fg="#a04a00">Safety risk</Chip>}
-                  {r.urgency === 'ปานกลาง' && <Chip bg="#e2eefd" fg="#1d4eaf">Minor Stop</Chip>}
-                  {r.urgency === 'ต่ำ' && <Chip bg="#e6f4ea" fg="#0a6e2c">Quality</Chip>}
-                </div>
-                <div style={{ fontSize: 10, color: '#7b8390', marginTop: 8, lineHeight: 1.4 }}>
-                  1.Minor flow · 2.Lack of basic condition · 3.Hard of reach · 4.Sources of contaminate · 5.Unnecessary item
-                </div>
-              </div>
-            </div>
-          </Section>
-
-          {/* === BEFORE PHOTOS === */}
-          {reqPhotos.length > 0 && (
-            <Section title={`ภาพอาการเสีย (ตอนแจ้งซ่อม) · ${reqPhotos.length} ภาพ`} accent="#b3173f" icon="📷">
-              <PhotoGrid photos={reqPhotos} />
-            </Section>
           )}
-
-          {/* === REPAIR DETAILS === */}
-          <Section
-            title="รายละเอียดการซ่อม"
-            accent="#0a6e2c"
-            icon="✓"
-            action={
-              closed
-                ? <Chip bg="#d6f1e0" fg="#0a6e2c">ปิดงานแล้ว</Chip>
-                : <Chip bg="#fde6c0" fg="#a04a00">ยังไม่ปิดงาน</Chip>
-            }
-          >
-            {closed && h.id ? (
-              <>
-                {/* Timeline */}
-                <div style={{
-                  display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12,
-                  background: '#f7faf8', border: '1px solid #d5e9dc', borderRadius: 10,
-                  padding: '10px 12px', marginBottom: 10,
-                }}>
-                  <InfoCell label="วันที่เริ่มซ่อม" value={fmtDS(h.startDate)} />
-                  <InfoCell label="วันที่ซ่อมเสร็จ" value={fmtDS(h.endDate)} />
-                  <InfoCell label="ระยะเวลา" value={repairDays != null ? repairDays + ' วัน' : '—'} />
-                </div>
-
-                {/* Cause / Solution / Test */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <div>
-                    <div style={{ fontSize: 9.5, color: '#7b8390', fontWeight: 600, letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 4 }}>สาเหตุของปัญหา</div>
-                    <div style={{ background: '#fafbfd', border: '1px solid #e5e8ee', borderRadius: 8, padding: '8px 10px', minHeight: 50, fontSize: 12, whiteSpace: 'pre-wrap' }}>
-                      {h.cause || <span style={{ color: '#b8bdc7' }}>—</span>}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 9.5, color: '#0a6e2c', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 4 }}>วิธีแก้ไข</div>
-                    <div style={{ background: '#f7faf8', border: '1px solid #d5e9dc', borderRadius: 8, padding: '8px 10px', minHeight: 50, fontSize: 12, whiteSpace: 'pre-wrap' }}>
-                      {h.solution || <span style={{ color: '#b8bdc7' }}>—</span>}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 9.5, color: '#7b8390', fontWeight: 600, letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 4 }}>รายละเอียดเพิ่มเติม</div>
-                    <div style={{ background: '#fafbfd', border: '1px solid #e5e8ee', borderRadius: 8, padding: '8px 10px', minHeight: 50, fontSize: 12, whiteSpace: 'pre-wrap' }}>
-                      {h.detail || <span style={{ color: '#b8bdc7' }}>—</span>}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 9.5, color: '#7b8390', fontWeight: 600, letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 4 }}>ผลการทดสอบ</div>
-                    <div style={{ background: '#fafbfd', border: '1px solid #e5e8ee', borderRadius: 8, padding: '8px 10px', minHeight: 50, fontSize: 12, whiteSpace: 'pre-wrap' }}>
-                      {h.testResult || <span style={{ color: '#b8bdc7' }}>—</span>}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Parts / Cost / Technician / Status */}
-                <div style={{
-                  display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 12,
-                  marginTop: 10, padding: '10px 12px', background: '#fafbfd',
-                  border: '1px solid #e5e8ee', borderRadius: 10,
-                }}>
-                  <InfoCell label="อะไหล่ที่ใช้" value={h.parts} />
-                  <InfoCell label="ค่าใช้จ่าย" value={h.cost ? Number(h.cost).toLocaleString() + ' บาท' : null} />
-                  <InfoCell label="ผู้ดำเนินการ" value={h.technician} />
-                  <InfoCell label="สถานะหลังซ่อม" value={h.afterStatus} />
-                </div>
-              </>
-            ) : (
-              <div style={{
-                padding: '18px 14px', textAlign: 'center', color: '#7b8390',
-                background: '#fafbfd', border: '1px dashed #d5dae3', borderRadius: 10,
-              }}>
-                <div style={{ fontSize: 12 }}>ยังไม่มีการบันทึกประวัติการซ่อมสำหรับใบงานนี้</div>
-                <div style={{ fontSize: 10.5, marginTop: 4 }}>เมื่อปิดงานแล้ว ข้อมูลการซ่อมจะปรากฏที่นี่</div>
-              </div>
-            )}
-          </Section>
-
-          {/* === AFTER PHOTOS === */}
-          {closePhotos.length > 0 && (
-            <Section title={`ภาพหลังการซ่อม (ตอนปิดงาน) · ${closePhotos.length} ภาพ`} accent="#0a6e2c" icon="📷">
-              <PhotoGrid photos={closePhotos} />
-            </Section>
-          )}
-
-          {/* === INSPECTION === */}
-          <Section title="การตรวจรับงาน" accent="#1d4eaf" icon="✓">
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {[
-                { label: 'พื้นที่สะอาด', ok: closed },
-                { label: 'ไม่มีเครื่องมือค้าง', ok: closed },
-                { label: 'เครื่องจักรใช้งานได้ปกติ', ok: closed && h.afterStatus === 'ใช้งานได้' },
-              ].map((c, i) => (
-                <div key={i} style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 6,
-                  padding: '6px 12px', borderRadius: 999,
-                  background: c.ok ? '#d6f1e0' : '#f1f3f6',
-                  color: c.ok ? '#0a6e2c' : '#7b8390',
-                  fontSize: 11.5, fontWeight: 600, border: '1px solid ' + (c.ok ? '#b6e2c5' : '#e0e4eb'),
-                }}>
-                  <span style={{
-                    display: 'inline-flex', width: 16, height: 16, borderRadius: 4,
-                    background: c.ok ? '#0a6e2c' : 'transparent',
-                    border: c.ok ? 'none' : '1.4px solid #b8bdc7',
-                    color: '#fff', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 11,
-                  }}>{c.ok ? '✓' : ''}</span>
-                  {c.label}
-                </div>
-              ))}
-            </div>
-          </Section>
-
-          {/* === SIGNATURES === */}
-          <Section title="ผู้ตรวจสอบและอนุมัติ" accent="#3a3f48" icon="✎">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
-              {signatures.map((s, i) => (
-                <div key={i} style={{
-                  border: '1px solid #e5e8ee', borderRadius: 8, padding: '10px 8px',
-                  background: '#fff', display: 'flex', flexDirection: 'column',
-                  alignItems: 'center', textAlign: 'center', minHeight: 86,
-                }}>
-                  <div style={{
-                    flex: 1, width: '100%', borderBottom: '1px solid #c5cad3',
-                    fontSize: 11, color: '#1a1f2b', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 2,
-                  }}>{s.name || ''}</div>
-                  <div style={{ fontSize: 10.5, fontWeight: 700, color: '#3a3f48', marginTop: 4 }}>{s.role}</div>
-                  <div style={{ fontSize: 9.5, color: '#7b8390', marginTop: 2 }}>
-                    {s.date ? fmtDS(s.date) : 'วันที่ ........./........./.........'}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Section>
-
-          {/* === FOOTER === */}
-          <div style={{
-            marginTop: 12, padding: '8px 12px',
-            fontSize: 9.5, color: '#7b8390', textAlign: 'center',
-            borderTop: '1px solid #e5e8ee',
-          }}>
-            สร้างโดยระบบ Maintenance IFS · {fmtDS(new Date().toISOString().slice(0,10))} ·
-            หมายเหตุ: เวลาซ่อม, สาเหตุปัญหา และการป้องกันการเกิดซ้ำ ลงเฉพาะกรณีเครื่องจักร Critical
-          </div>
         </div>
       </div>
     </div>
