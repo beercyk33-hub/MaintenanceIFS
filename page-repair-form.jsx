@@ -118,7 +118,7 @@ function RepairFormSheet({ request, history, onClose }) {
   const Row = ({ children, style }) => (
     <div style={{ padding: '4px 8px', borderBottom: '1px solid ' + LINE, ...style }}>{children}</div>
   );
-  // photo attachment strip on page 1: always 3 slots, blank frames when there is no photo
+  // photo attachment strip on page 1: 3 unframed slots (blank space when there is no photo)
   const PhotoStrip = ({ title, photos }) => (
     <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ fontWeight: 600, fontSize: 10.5, marginBottom: 3 }}>
@@ -128,8 +128,8 @@ function RepairFormSheet({ request, history, onClose }) {
         {[0, 1, 2].map(i => {
           const ph = photos[i];
           return (
-            <div key={i} style={{ border: '1px solid #999', height: 92, background: '#fafafa', overflow: 'hidden' }}>
-              {ph && <SheetImg photo={ph} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+            <div key={i} style={{ height: 92, overflow: 'hidden' }}>
+              {ph && <SheetImg photo={ph} style={{ width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'left top', display: 'block' }} />}
             </div>
           );
         })}
@@ -380,9 +380,9 @@ function RepairFormSheet({ request, history, onClose }) {
                 </div>
               </Row>
 
-              {/* ตรวจออกท้าย */}
+              {/* ตรวจสอบโดย */}
               <div style={{ padding: '4px 8px 6px' }}>
-                <div style={{ fontWeight: 700, marginBottom: 2 }}>ตรวจออกท้าย</div>
+                <div style={{ fontWeight: 700, marginBottom: 2 }}>ตรวจสอบโดย</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
                   {signatures.map((s, i) => (
                     <div key={i} style={{ textAlign: 'center', fontSize: 10.5 }}>
