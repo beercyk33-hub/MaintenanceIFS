@@ -578,7 +578,7 @@ function AdminSync({ db, setDb }) {
     setTesting(true);
     const r = await window.Api.ping();
     setTesting(false);
-    if (r.ok && r.version >= 3) window.Swal.fire({ icon: 'success', title: 'เชื่อมต่อสำเร็จ', text: 'Google Sheet และ Apps Script (v3) พร้อมใช้งาน ระบบจะตั้งค่าและซิงค์ให้อัตโนมัติ' });
+    if (r.ok && r.version >= 4) window.Swal.fire({ icon: 'success', title: 'เชื่อมต่อสำเร็จ', text: 'Google Sheet และ Apps Script (v4) พร้อมใช้งาน ระบบจะตั้งค่าและซิงค์ให้อัตโนมัติ (เครื่องจักรแยกแท็บตามพื้นที่)' });
     else if (r.ok) window.Swal.fire({ icon: 'warning', title: 'Apps Script ยังเป็นเวอร์ชันเก่า', text: 'เชื่อมต่อได้ แต่ต้องวางโค้ดใหม่ (ปุ่มแสดง Apps Script) แล้ว Deploy เป็นเวอร์ชันใหม่ก่อน (Deploy → Manage deployments → Edit → New version)' });
     else window.Swal.fire({ icon: 'warning', title: 'เชื่อมต่อไม่สำเร็จ', text: r.error || 'unknown error' });
     checkInit();
@@ -684,13 +684,13 @@ function AdminSync({ db, setDb }) {
   );
 }
 
-const APPS_SCRIPT_CODE = `// Maintenance IFS — Google Apps Script backend (v3)
+const APPS_SCRIPT_CODE = `// Maintenance IFS — Google Apps Script backend (v4)
 // Deploy as Web app: Execute as Me, Who has access: Anyone.
 // After pasting this code, use Deploy > Manage deployments > Edit > New version
 // (or create a new deployment) so the changes go live.
 
-const SHEETS = ['Settings','Machines','RepairRequests','RepairHistory','PMPlan','PMRecords','Technicians','Users','Summary'];
-const DATA_SHEETS = ['Settings','Machines','RepairRequests','RepairHistory','PMPlan','PMRecords','Technicians'];
+const SHEETS = ['Settings','RepairRequests','RepairHistory','PMPlan','PMRecords','Technicians','Users','Summary'];
+const DATA_SHEETS = ['Settings','RepairRequests','RepairHistory','PMPlan','PMRecords','Technicians'];
 const ROOT_FOLDER = 'MaintenanceIFS';  // Drive folder for uploaded images
 
 // A counter that changes on every write. Clients poll it (cheap) and only
@@ -705,7 +705,7 @@ function doGet(e) {
   try {
     if (action === 'ver') return out({ ok: true, ver: getVer() });
     ensureSheets(p.sheetId);
-    if (action === 'ping') return out({ ok: true, ts: new Date().toISOString(), version: 3, ver: getVer() });
+    if (action === 'ping') return out({ ok: true, ts: new Date().toISOString(), version: 4, ver: getVer() });
     if (action === 'init') return out({ ok: true, data: readAll(p.sheetId) });
     if (action === 'list') return out({ ok: true, data: readSheet(p.sheetId, p.sheet) });
     return out({ ok: false, error: 'unknown action' });
@@ -763,11 +763,37 @@ function readSheet(id, name) {
   });
 }
 
+// Machines live in one tab per area: Machines_PRP, Machines_Eng, ... (an old
+// single "Machines" tab is still read). All of them are returned as one list.
+function readMachines(id) {
+  const byId = {}, order = [];
+  const add = function (rows) {
+    rows.forEach(function (r) {
+      const k = String(r.id);
+      if (!(k in byId)) order.push(k);
+      byId[k] = r;
+    });
+  };
+  const sheets = ss(id).getSheets();
+  sheets.forEach(function (s) { if (s.getName() === 'Machines') add(readSheet(id, 'Machines')); });   // legacy first
+  sheets.forEach(function (s) { if (s.getName().indexOf('Machines_') === 0) add(readSheet(id, s.getName())); });
+  return order.map(function (k) { return byId[k]; });
+}
+
 // Users is read separately (action=list) and never bundled into init.
 function readAll(id) {
   const out = {};
   DATA_SHEETS.forEach(function (n) { out[n] = readSheet(id, n); });
+  out.Machines = readMachines(id);
   return out;
+}
+
+// Get a tab by name; optionally create it (used for the per-area machine tabs).
+function sheetFor(id, name, create) {
+  const s = ss(id);
+  let sh = s.getSheetByName(name);
+  if (!sh && create) sh = s.insertSheet(name);
+  return sh;
 }
 
 function headerOf(sh) {
@@ -780,7 +806,7 @@ function headerOf(sh) {
 // cells are written as plain text so dates / ids are never auto-converted.
 function upsertMany(id, name, keyField, rows) {
   if (!rows || !rows.length) return 0;
-  const sh = ss(id).getSheetByName(name);
+  const sh = sheetFor(id, name, true);
   let head = headerOf(sh);
   if (head.length === 0) head = [keyField];
   else if (head.indexOf(keyField) < 0) head.push(keyField);
@@ -815,7 +841,8 @@ function upsertMany(id, name, keyField, rows) {
 
 function removeMany(id, name, keyField, keys) {
   if (!keys || !keys.length) return 0;
-  const sh = ss(id).getSheetByName(name);
+  const sh = sheetFor(id, name, false);
+  if (!sh) return 0;
   const last = sh.getLastRow();
   if (last < 2) return 0;
   const col = headerOf(sh).indexOf(keyField);
