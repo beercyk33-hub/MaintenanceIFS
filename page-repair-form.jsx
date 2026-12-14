@@ -32,7 +32,9 @@ function RepairFormSheet({ request, history, onClose }) {
   const closed = r.status === 'ซ่อมเสร็จ';
 
   const reqPhotos   = r.photos || [];
-  const closePhotos = h.photos || [];
+  const closePhotosAll = h.photos || [];
+  // after-repair photos and the acceptance / sign-off blocks only appear once the request is closed
+  const closePhotos = closed ? closePhotosAll : [];
 
   const FORM_CODE = 'En-Rec.101-17';
   const EFFECTIVE = 'Effective date : 16/11/2020_1/1';
@@ -362,37 +364,41 @@ function RepairFormSheet({ request, history, onClose }) {
               <Row style={{ padding: '5px 8px' }}>
                 <div style={{ display: 'flex', gap: 14 }}>
                   <PhotoStrip title="รูปแนบแจ้งซ่อม (ก่อนซ่อม)" photos={reqPhotos} />
-                  <PhotoStrip title="รูปแนบแก้ไข (หลังซ่อม)" photos={closePhotos} />
+                  {closed && <PhotoStrip title="รูปแนบแก้ไข (หลังซ่อม)" photos={closePhotos} />}
                 </div>
               </Row>
 
-              {/* การตรวจรับงาน */}
-              <Row style={{ borderTop: '1px solid ' + LINE, borderBottom: '1px solid ' + LINE }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', alignItems: 'center', rowGap: 4 }}>
-                  <div><b>การตรวจรับงาน</b><div style={{ fontSize: 10 }}>(ผู้แจ้ง)</div></div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 0' }}>
-                    <Check on={closed}>พื้นที่สะอาด</Check>
-                    <Check on={closed}>ไม่มีเครื่องมือตกค้าง</Check>
-                    <Check on={closed && h.afterStatus === 'ใช้งานได้'}>เครื่องจักร/อุปกรณ์ใช้งานได้ปกติ</Check>
-                  </div>
-                  <span></span>
-                  <div><Check on={false}>อื่นๆ <Fill w={260}>{closed && h.afterStatus && h.afterStatus !== 'ใช้งานได้' ? h.afterStatus : ''}</Fill></Check></div>
-                </div>
-              </Row>
-
-              {/* ตรวจสอบโดย */}
-              <div style={{ padding: '4px 8px 6px' }}>
-                <div style={{ fontWeight: 700, marginBottom: 2 }}>ตรวจสอบโดย</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
-                  {signatures.map((s, i) => (
-                    <div key={i} style={{ textAlign: 'center', fontSize: 10.5 }}>
-                      <div style={{ height: 30, borderBottom: '1px dotted #555', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 1 }}>{s.name || ''}</div>
-                      <div style={{ fontWeight: 600, marginTop: 2 }}>{s.role}</div>
-                      <div style={{ fontSize: 9.5 }}>วันที่ <Fill w={62} style={{ fontSize: 9.5 }}>{fmtN(s.date)}</Fill></div>
+              {closed && (
+                <>
+                {/* การตรวจรับงาน */}
+                <Row style={{ borderTop: '1px solid ' + LINE, borderBottom: '1px solid ' + LINE }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', alignItems: 'center', rowGap: 4 }}>
+                    <div><b>การตรวจรับงาน</b><div style={{ fontSize: 10 }}>(ผู้แจ้ง)</div></div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 0' }}>
+                      <Check on={closed}>พื้นที่สะอาด</Check>
+                      <Check on={closed}>ไม่มีเครื่องมือตกค้าง</Check>
+                      <Check on={closed && h.afterStatus === 'ใช้งานได้'}>เครื่องจักร/อุปกรณ์ใช้งานได้ปกติ</Check>
                     </div>
-                  ))}
+                    <span></span>
+                    <div><Check on={false}>อื่นๆ <Fill w={260}>{closed && h.afterStatus && h.afterStatus !== 'ใช้งานได้' ? h.afterStatus : ''}</Fill></Check></div>
+                  </div>
+                </Row>
+
+                {/* ตรวจสอบโดย */}
+                <div style={{ padding: '4px 8px 6px' }}>
+                  <div style={{ fontWeight: 700, marginBottom: 2 }}>ตรวจสอบโดย</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
+                    {signatures.map((s, i) => (
+                      <div key={i} style={{ textAlign: 'center', fontSize: 10.5 }}>
+                        <div style={{ height: 30, borderBottom: '1px dotted #555', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 1 }}>{s.name || ''}</div>
+                        <div style={{ fontWeight: 600, marginTop: 2 }}>{s.role}</div>
+                        <div style={{ fontSize: 9.5 }}>วันที่ <Fill w={62} style={{ fontSize: 9.5 }}>{fmtN(s.date)}</Fill></div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+                </>
+              )}
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 8.5, marginTop: 3 }}>
