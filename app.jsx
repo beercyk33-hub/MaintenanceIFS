@@ -132,8 +132,8 @@ const Footer = () => (
   </div>
 );
 
-// Admin gate dialog
-async function adminLogin() {
+// Admin gate dialog — accepts any approved account with the Admin role.
+async function adminLogin(users) {
   const r = await window.Swal.fire({
     title: 'เข้าสู่ระบบผู้ดูแล',
     html:
@@ -143,14 +143,17 @@ async function adminLogin() {
     confirmButtonText: 'เข้าสู่ระบบ',
     showCancelButton: true,
     cancelButtonText: 'ยกเลิก',
-    preConfirm: () => {
-      const u = document.getElementById('swl-u').value.trim();
+    preConfirm: async () => {
+      const u = document.getElementById('swl-u').value.trim().toLowerCase();
       const p = document.getElementById('swl-p').value;
-      if (u !== 'admin' || p !== '1234') {
+      const user = (users || []).find(x => String(x.username).toLowerCase() === u);
+      const ok = user && user.role === 'Admin' && window.userStatus(user) === 'approved'
+                 && await window.verifyPassword(user, p);
+      if (!ok) {
         window.Swal.showValidationMessage('Username หรือ Password ไม่ถูกต้อง');
         return false;
       }
-      return { u, p };
+      return { u };
     }
   });
   return !!r.isConfirmed;
@@ -171,6 +174,12 @@ function App() {
   const login = (u) => { setCurrentUser(u); window.saveCurrentUser && window.saveCurrentUser(u); setLoginOpen(false); setLoginMessage(''); };
   const logout = () => { setCurrentUser(null); window.saveCurrentUser && window.saveCurrentUser(null); };
   const requestLogin = (msg) => { setLoginMessage(msg || ''); setLoginOpen(true); };
+
+  // Registration / approval: users live in localStorage and are mirrored to
+  // the "Users" Google Sheet so a registration made on one device can be
+  // approved (and then used) on another.
+  const applyUsers = (merged) => setDbAndSave(prev => ({ ...prev, users: merged }));
+  const registerUser = (user) => setDbAndSave(prev => ({ ...prev, users: [...(prev.users || []), user] }));
 
   // Expose globally so any page/dialog can prompt login + check the user.
   React.useEffect(() => {
@@ -244,12 +253,17 @@ function App() {
   };
 
   // ping silently on mount
-  React.useEffect(() => { testConn(true); }, []);
+  React.useEffect(() => {
+    testConn(true);
+    // Pick up new registrations / approvals from the shared sheet.
+    window.syncUsersFromCloud && window.syncUsersFromCloud(window.DB.load().users || [])
+      .then(m => { if (m) applyUsers(m); }).catch(() => {});
+  }, []);
 
   // admin gate
   React.useEffect(() => {
     if (route === 'admin' && !adminUnlocked) {
-      adminLogin().then(ok => {
+      adminLogin(db.users).then(ok => {
         if (ok) setAdminUnlocked(true);
         else setRoute('dashboard');
       });
@@ -300,6 +314,8 @@ function App() {
           message={loginMessage}
           onClose={() => { setLoginOpen(false); setLoginMessage(''); }}
           onLogin={login}
+          onUsersSync={applyUsers}
+          onRegister={registerUser}
         />
       )}
     </DBContext.Provider>

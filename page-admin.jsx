@@ -2,6 +2,8 @@
 function PageAdmin({ db, setDb, nav }) {
   const [tab, setTab] = React.useState('general');
 
+  const pendingCount = (db.users || []).filter(u => u.status === 'pending').length;
+
   const tabs = [
     { key: 'general',     label: 'ข้อมูลทั่วไป',  icon: 'cog' },
     { key: 'machines',    label: 'เครื่องจักร',   icon: 'machine' },
@@ -30,6 +32,9 @@ function PageAdmin({ db, setDb, nav }) {
                     className={'btn btn-sm ' + (tab === t.key ? 'btn-primary' : 'btn-ghost')}
                     onClick={() => setTab(t.key)}>
               <Icon name={t.icon} size={14} /> {t.label}
+              {t.key === 'users' && pendingCount > 0 && (
+                <span className="tag tag-warn" style={{ padding: '0 7px', marginLeft: 2 }}>{pendingCount}</span>
+              )}
             </button>
           ))}
         </div>
@@ -132,7 +137,62 @@ function AdminPM({ db, setDb }) {
 }
 
 function AdminUsers({ db, setDb }) {
-  const ROLES = ['Admin', 'Maintenance', 'User', 'Viewer'];
+  const ROLES = (window.USER_ROLES || []).map(r => r.value);
+  const roleLabel = (v) => ((window.USER_ROLES || []).find(r => r.value === v) || {}).label || v;
+  const users = db.users || [];
+  const pending = users.filter(u => u.status === 'pending');
+  const me = (window.__currentUser && window.__currentUser.username) || 'admin';
+  const [roleSel, setRoleSel] = React.useState({});
+  const [busy, setBusy] = React.useState(false);
+
+  const refresh = async (silent) => {
+    const r = await window.Api.list('Users');
+    if (r && r.ok && Array.isArray(r.data)) {
+      // functional update: merge into the *latest* list, never a stale copy
+      setDb(prev => ({ ...prev, users: window.mergeCloudUsers(prev.users, r.data) }));
+      if (!silent) toast('success', 'อัปเดตรายชื่อผู้ใช้แล้ว');
+    } else if (!silent) {
+      toast('warning', 'เชื่อมต่อ Google Sheet ไม่ได้ แสดงข้อมูลในเครื่อง');
+    }
+  };
+  // Load new registrations when the tab opens, then poll while it is open.
+  React.useEffect(() => {
+    refresh(true);
+    const t = setInterval(() => refresh(true), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Apply a change to one user. Registered accounts are written to the Users
+  // sheet first; if the account already lives in the sheet and the write fails
+  // we stop, so a later refresh can't silently undo the change.
+  const saveUser = async (username, patch) => {
+    const cur = (db.users || []).find(x => x.username === username);
+    if (!cur) return false;
+    const next = { ...cur, ...patch };
+    if (!window.BUILTIN_USERNAMES.includes(username)) {
+      const ok = await window.cloudSaveUser(next);
+      if (!ok && cur.synced === true) { toast('error', 'บันทึกไป Google Sheet ไม่สำเร็จ ลองใหม่อีกครั้ง'); return false; }
+      next.synced = ok;
+    }
+    setDb(prev => ({ ...prev, users: prev.users.map(x => x.username === username ? next : x) }));
+    return true;
+  };
+
+  const approve = async (u) => {
+    const role = roleSel[u.username] || u.role || 'Reporter';
+    setBusy(true);
+    const ok = await saveUser(u.username, { status: 'approved', role, approvedBy: me, approvedAt: new Date().toISOString() });
+    setBusy(false);
+    if (ok) toast('success', 'อนุมัติ ' + u.name + ' แล้ว');
+  };
+
+  const reject = async (u) => {
+    if (!await confirmDialog('ไม่อนุมัติผู้ใช้นี้?', u.username + ' - ' + u.name, 'ไม่อนุมัติ')) return;
+    setBusy(true);
+    const ok = await saveUser(u.username, { status: 'rejected', approvedBy: me, approvedAt: new Date().toISOString() });
+    setBusy(false);
+    if (ok) toast('success', 'ไม่อนุมัติ ' + u.name);
+  };
 
   const add = async () => {
     const r = await window.Swal.fire({
@@ -140,24 +200,29 @@ function AdminUsers({ db, setDb }) {
       html:
         '<input id="u-username" class="swal2-input" placeholder="Username"/>' +
         '<input id="u-name" class="swal2-input" placeholder="ชื่อ-สกุล"/>' +
-        '<input id="u-password" type="password" class="swal2-input" placeholder="Password"/>' +
-        '<select id="u-role" class="swal2-select">' + ROLES.map(r => `<option>${r}</option>`).join('') + '</select>',
+        '<input id="u-password" type="password" class="swal2-input" placeholder="Password (อย่างน้อย 6 ตัว)"/>' +
+        '<select id="u-role" class="swal2-select">' + ROLES.map(x => `<option value="${x}">${roleLabel(x)}</option>`).join('') + '</select>',
       showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก',
       focusConfirm: false,
       preConfirm: () => {
-        const u = document.getElementById('u-username').value.trim();
+        const un = document.getElementById('u-username').value.trim().toLowerCase();
         const n = document.getElementById('u-name').value.trim();
         const p = document.getElementById('u-password').value;
         const role = document.getElementById('u-role').value;
-        if (!u || !n || !p) { window.Swal.showValidationMessage('กรอกข้อมูลให้ครบ'); return false; }
-        if (db.users.some(x => x.username === u)) { window.Swal.showValidationMessage('Username นี้มีอยู่แล้ว'); return false; }
-        return { username: u, name: n, password: p, role };
+        if (!un || !n || !p) { window.Swal.showValidationMessage('กรอกข้อมูลให้ครบ'); return false; }
+        if (!/^[a-z0-9_.]{4,20}$/.test(un)) { window.Swal.showValidationMessage('Username: อังกฤษ/ตัวเลข/_/. ยาว 4–20 ตัว'); return false; }
+        if (p.length < 6) { window.Swal.showValidationMessage('รหัสผ่านอย่างน้อย 6 ตัวอักษร'); return false; }
+        if ((db.users || []).some(x => String(x.username).toLowerCase() === un)) { window.Swal.showValidationMessage('Username นี้มีอยู่แล้ว'); return false; }
+        return { username: un, name: n, password: p, role };
       }
     });
-    if (r.isConfirmed) {
-      setDb(prev => ({ ...prev, users: [...prev.users, r.value] }));
-      toast('success', 'เพิ่มผู้ใช้สำเร็จ');
-    }
+    if (!r.isConfirmed) return;
+    const { password, ...rest } = r.value;
+    const user = { ...rest, status: 'approved', createdAt: new Date().toISOString(), approvedBy: me,
+                   approvedAt: new Date().toISOString(), passwordHash: await window.hashPassword(rest.username, password) };
+    user.synced = await window.cloudSaveUser(user);
+    setDb(prev => ({ ...prev, users: [...prev.users, user] }));
+    toast(user.synced ? 'success' : 'warning', user.synced ? 'เพิ่มผู้ใช้สำเร็จ' : 'เพิ่มในเครื่องแล้ว (ยังไม่ซิงค์ Google Sheet)');
   };
 
   const edit = async (u) => {
@@ -166,53 +231,104 @@ function AdminUsers({ db, setDb }) {
       html:
         '<input id="u-name" class="swal2-input" placeholder="ชื่อ-สกุล" value="' + (u.name||'').replace(/"/g,'&quot;') + '"/>' +
         '<input id="u-password" type="password" class="swal2-input" placeholder="Password ใหม่ (ว่างไว้หากไม่เปลี่ยน)"/>' +
-        '<select id="u-role" class="swal2-select">' + ROLES.map(x => `<option ${u.role===x?'selected':''}>${x}</option>`).join('') + '</select>',
+        '<select id="u-role" class="swal2-select">' + ROLES.map(x => `<option value="${x}" ${u.role===x?'selected':''}>${roleLabel(x)}</option>`).join('') + '</select>',
       showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
       focusConfirm: false,
-      preConfirm: () => ({
-        name: document.getElementById('u-name').value.trim(),
-        password: document.getElementById('u-password').value || u.password,
-        role: document.getElementById('u-role').value,
-      }),
+      preConfirm: () => {
+        const p = document.getElementById('u-password').value;
+        if (p && p.length < 6) { window.Swal.showValidationMessage('รหัสผ่านอย่างน้อย 6 ตัวอักษร'); return false; }
+        return { name: document.getElementById('u-name').value.trim(), password: p, role: document.getElementById('u-role').value };
+      },
     });
-    if (r.isConfirmed) {
-      setDb(prev => ({ ...prev, users: prev.users.map(x => x.username === u.username ? { ...x, ...r.value } : x) }));
-      toast('success', 'แก้ไขสำเร็จ');
+    if (!r.isConfirmed) return;
+    const patch = { name: r.value.name, role: r.value.role };
+    if (r.value.password) {
+      patch.passwordHash = await window.hashPassword(u.username, r.value.password);
+      patch.password = undefined;
     }
+    if (await saveUser(u.username, patch)) toast('success', 'แก้ไขสำเร็จ');
   };
 
   const remove = async (u) => {
     if (u.username === 'admin') { toast('warning', 'ห้ามลบบัญชี admin'); return; }
     if (!await confirmDialog('ลบผู้ใช้?', u.username + ' - ' + u.name, 'ลบ')) return;
+    if (!window.BUILTIN_USERNAMES.includes(u.username) && u.synced !== false) {
+      const r = await window.Api.remove('Users', u.username, 'username');
+      if (!(r && r.ok)) { toast('error', 'ลบใน Google Sheet ไม่สำเร็จ ลองใหม่อีกครั้ง'); return; }
+    }
     setDb(prev => ({ ...prev, users: prev.users.filter(x => x.username !== u.username) }));
     toast('success', 'ลบสำเร็จ');
   };
 
+  const fmtDate = (iso) => { try { return new Date(iso).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return ''; } };
+
   return (
     <div>
-      <div className="flex items-center gap-3 mb-3">
+      <div className="flex items-center gap-3 mb-3 flex-wrap">
         <div className="h2">จัดการผู้ใช้งาน</div>
-        <div className="tag tag-info">{db.users.length} ผู้ใช้</div>
+        <div className="tag tag-info">{users.length} ผู้ใช้</div>
+        {pending.length > 0 && <div className="tag tag-warn">รออนุมัติ {pending.length}</div>}
         <div className="flex-1" />
+        <button className="btn btn-ghost btn-sm" onClick={() => refresh(false)}><Icon name="link" size={13} /> รีเฟรช</button>
         <button className="btn btn-primary" onClick={add}><Icon name="plus" size={14} /> เพิ่มผู้ใช้</button>
       </div>
+
+      {pending.length > 0 && (
+        <div className="mb-4 rounded-2xl p-4" style={{ background: 'rgba(255,192,75,0.08)', border: '1px solid rgba(255,192,75,0.35)' }}>
+          <div className="font-semibold mb-2" style={{ color: '#ffd580' }}>คำขอลงทะเบียนที่รออนุมัติ</div>
+          <div className="flex flex-col gap-2">
+            {pending.map(u => (
+              <div key={u.username} className="glass-soft rounded-xl px-3 py-3 flex items-center gap-3 flex-wrap">
+                <div style={{ minWidth: 180, flex: '1 1 220px' }}>
+                  <div className="font-semibold">{u.name} <span style={{ color: 'var(--ink-faint)', fontWeight: 500 }}>({u.username})</span></div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-dim)' }}>
+                    {[u.department, u.phone].filter(Boolean).join(' · ') || '—'}
+                    {u.createdAt ? ' · สมัครเมื่อ ' + fmtDate(u.createdAt) : ''}
+                  </div>
+                </div>
+                <select className="select" style={{ width: 190 }}
+                        value={roleSel[u.username] || u.role || 'Reporter'}
+                        onChange={e => setRoleSel(p => ({ ...p, [u.username]: e.target.value }))}>
+                  {ROLES.map(x => <option key={x} value={x}>{roleLabel(x)}</option>)}
+                </select>
+                <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => approve(u)}>
+                  <Icon name="check" size={13} /> อนุมัติ
+                </button>
+                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => reject(u)}>
+                  <Icon name="close" size={13} /> ไม่อนุมัติ
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="tbl-wrap">
         <table className="tbl">
-          <thead><tr><th>Username</th><th>ชื่อ-สกุล</th><th>สิทธิ์</th><th style={{ width: 130 }}></th></tr></thead>
+          <thead><tr><th>Username</th><th>ชื่อ-สกุล</th><th>สิทธิ์</th><th>สถานะ</th><th style={{ width: 170 }}></th></tr></thead>
           <tbody>
-            {db.users.map(u => (
-              <tr key={u.username}>
-                <td className="font-semibold">{u.username}</td>
-                <td>{u.name}</td>
-                <td><span className="tag tag-info">{u.role}</span></td>
-                <td>
-                  <div className="flex gap-1 justify-end">
-                    <button className="btn btn-ghost btn-sm" onClick={() => edit(u)}><Icon name="edit" size={13} /></button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => remove(u)}><Icon name="trash" size={13} /></button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {users.map(u => {
+              const st = window.userStatus(u);
+              return (
+                <tr key={u.username}>
+                  <td className="font-semibold">{u.username}</td>
+                  <td>{u.name}{u.department ? <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>{u.department}</div> : null}</td>
+                  <td><span className="tag tag-info">{roleLabel(u.role)}</span></td>
+                  <td><span className={'tag ' + window.USER_STATUS[st].tag}>{window.USER_STATUS[st].label}</span></td>
+                  <td>
+                    <div className="flex gap-1 justify-end">
+                      {st === 'rejected' && (
+                        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => approve(u)} title="อนุมัติ">
+                          <Icon name="check" size={13} />
+                        </button>
+                      )}
+                      <button className="btn btn-ghost btn-sm" onClick={() => edit(u)}><Icon name="edit" size={13} /></button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => remove(u)}><Icon name="trash" size={13} /></button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
