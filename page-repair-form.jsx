@@ -1,4 +1,4 @@
-// ใบแจ้งซ่อม / แจ้งดำเนินการ — follows the company's paper form (Ex-Eng-101-14) block by block.
+// ใบแจ้งซ่อม / แจ้งดำเนินการ — follows the company's paper form (En-Rec.101-17) block by block.
 // Page 1 is the form itself (fixed A4); photos, if any, go on the following page(s).
 // Printable: html2canvas + jsPDF rasterise the sheet into an A4 PDF.
 
@@ -13,7 +13,7 @@ function RepairFormSheet({ request, history, onClose }) {
   const reqPhotos   = r.photos || [];
   const closePhotos = h.photos || [];
 
-  const FORM_CODE = 'Ex-Eng-101-14';
+  const FORM_CODE = 'En-Rec.101-17';
   const EFFECTIVE = 'Effective date : 16/11/2020_1/1';
   const fmtD = (s) => s ? new Date(s).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
   const fmtN = (s) => s ? new Date(s).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
@@ -97,6 +97,26 @@ function RepairFormSheet({ request, history, onClose }) {
   const Row = ({ children, style }) => (
     <div style={{ padding: '4px 8px', borderBottom: '1px solid ' + LINE, ...style }}>{children}</div>
   );
+  // photo attachment strip on page 1: always 3 slots, blank frames when there is no photo
+  const PhotoStrip = ({ title, photos }) => (
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ fontWeight: 600, fontSize: 10.5, marginBottom: 3 }}>
+        {title}{photos.length > 3 ? <span style={{ fontWeight: 400 }}> (แสดง 3 จาก {photos.length} ภาพ · ดูทั้งหมดหน้า 2)</span> : null}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
+        {[0, 1, 2].map(i => {
+          const ph = photos[i];
+          return (
+            <div key={i} style={{ border: '1px solid #999', height: 92, background: '#fafafa', overflow: 'hidden' }}>
+              {ph && <img src={(window.photoSrc ? window.photoSrc(ph) : (ph.url || ph.dataUrl))} alt={ph.name} crossOrigin="anonymous"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   const PhotoGrid = ({ photos }) => (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
       {photos.map(p => (
@@ -318,6 +338,14 @@ function RepairFormSheet({ request, history, onClose }) {
                 หมายเหตุ : เวลาซ่อม, ต้นเหตุปัญหา, การป้องกันการเกิดซ้ำ ลงเฉพาะกรณีเครื่องจักร Critical เท่านั้น
                 {r.note ? <span style={{ marginLeft: 8 }}>· {r.note}</span> : null}
               </div>
+
+              {/* รูปแนบ (ก่อน / หลังซ่อม) */}
+              <Row style={{ padding: '5px 8px' }}>
+                <div style={{ display: 'flex', gap: 14 }}>
+                  <PhotoStrip title="รูปแนบแจ้งซ่อม (ก่อนซ่อม)" photos={reqPhotos} />
+                  <PhotoStrip title="รูปแนบแก้ไข (หลังซ่อม)" photos={closePhotos} />
+                </div>
+              </Row>
 
               {/* การตรวจรับงาน */}
               <Row style={{ borderTop: '1px solid ' + LINE, borderBottom: '1px solid ' + LINE }}>
