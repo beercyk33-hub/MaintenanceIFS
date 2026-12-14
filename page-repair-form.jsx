@@ -220,6 +220,22 @@ function RepairFormSheet({ request, history, onClose }) {
                 </div>
               </Row>
 
+              {/* ความเร่งด่วน (ผู้แจ้งเป็นคนเลือก) */}
+              <Row>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 0' }}>
+                  <b style={{ marginRight: 14 }}>ความเร่งด่วน</b>
+                  <Check on={urgent}>เร่งด่วน</Check>
+                  <Check on={!urgent}>ไม่เร่งด่วน</Check>
+                  <span style={{ marginLeft: 18, display: 'inline-flex', alignItems: 'center' }}>
+                    <span style={{ fontSize: 10, marginRight: 6 }}>ระดับ :</span>
+                    <Check on={r.urgency === 'ต่ำ'}>ต่ำ</Check>
+                    <Check on={r.urgency === 'ปานกลาง'}>ปานกลาง</Check>
+                    <Check on={r.urgency === 'สูง'}>สูง</Check>
+                    <Check on={r.urgency === 'ฉุกเฉิน'}>ฉุกเฉิน</Check>
+                  </span>
+                </div>
+              </Row>
+
               {/* ต้นเหตุ */}
               <Row>
                 <div style={{ display: 'flex', gap: 6 }}>
@@ -237,9 +253,6 @@ function RepairFormSheet({ request, history, onClose }) {
               {/* ความเร่งด่วน / Golden rules / ความปลอดภัย / อนุมัติ */}
               <Row style={{ padding: '5px 8px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', rowGap: 6, alignItems: 'center' }}>
-                  <b>ความเร่งด่วน</b>
-                  <div><Check on={urgent}>เร่งด่วน</Check><Check on={!urgent}>ไม่เร่งด่วน</Check></div>
-
                   <b>10 GOLDEN RULES</b>
                   <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
                     <Check on={goldenNeeded}>จำเป็น</Check><Check on={approved('safety') && !goldenNeeded}>ไม่จำเป็น</Check>
