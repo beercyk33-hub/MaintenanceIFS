@@ -67,8 +67,7 @@ function PageRepairRecord({ db, setDb, nav }) {
       } catch (err) { /* keep base64 */ }
       window.Swal.close();
     }
-    const photosForSheet = (record.photos || []).map(p => p.url).filter(Boolean).join(', ');
-    window.Api.append('RepairHistory', { ...record, photos: photosForSheet }).catch(() => {});
+    // Saved to Google Sheet automatically by the sync engine (api.js).
 
     setSaving(false);
     await window.Swal.fire({

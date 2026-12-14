@@ -44,7 +44,7 @@ function PageAdmin({ db, setDb, nav }) {
           {tab === 'technicians' && <AdminTechnicians db={db} setDb={setDb} />}
           {tab === 'pm'          && <AdminPM db={db} setDb={setDb} />}
           {tab === 'users'       && <AdminUsers db={db} setDb={setDb} />}
-          {tab === 'sync'        && <AdminSync />}
+          {tab === 'sync'        && <AdminSync db={db} setDb={setDb} />}
         </div>
       </Card>
     </div>
@@ -56,7 +56,6 @@ function AdminGeneral({ db, setDb }) {
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const save = () => {
     setDb(prev => ({ ...prev, settings: form }));
-    window.Api.bulkPut('Settings', [form]).catch(()=>{});
     toast('success', 'บันทึกการตั้งค่าเรียบร้อย');
   };
   return (
@@ -547,31 +546,89 @@ function AdminTechnicians({ db, setDb }) {
   );
 }
 
-function AdminSync() {
+function AdminSync({ db, setDb }) {
   const [endpoint, setEndpoint] = React.useState(window.Api.endpoint);
   const [sheetId, setSheetId] = React.useState(window.Api.sheetId);
   const [testing, setTesting] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [progress, setProgress] = React.useState('');
   const [showScript, setShowScript] = React.useState(false);
+  const [includeDemo, setIncludeDemo] = React.useState(false);
+  const [st, setSt] = React.useState(() => window.Cloud.status());
+  const [initState, setInitState] = React.useState('unknown');   // unknown | yes | no | error
+
+  const checkInit = async () => {
+    setInitState('unknown');
+    try { setInitState((await window.Cloud.checkInit()) ? 'yes' : 'no'); }
+    catch { setInitState('error'); }
+  };
+  React.useEffect(() => {
+    checkInit();
+    return window.Cloud.onChange(setSt);
+  }, []);
 
   const save = () => {
-    window.Api.setEndpoint(endpoint);
-    window.Api.setSheetId(sheetId);
-    toast('success', 'บันทึกการตั้งค่าการเชื่อมต่อแล้ว');
+    window.Api.setEndpoint(endpoint.trim());
+    window.Api.setSheetId(sheetId.trim());
+    toast('success', 'บันทึกการตั้งค่าการเชื่อมต่อแล้ว (เฉพาะเบราว์เซอร์นี้)');
+    setBusy(true); setProgress('กำลังเชื่อมต่อและซิงค์...');
+    Promise.resolve(window.__syncNow && window.__syncNow()).finally(() => { setBusy(false); setProgress(''); checkInit(); });
   };
   const test = async () => {
     setTesting(true);
     const r = await window.Api.ping();
     setTesting(false);
-    if (r.ok) window.Swal.fire({ icon: 'success', title: 'เชื่อมต่อสำเร็จ', text: 'Google Sheet พร้อมใช้งาน' });
+    if (r.ok && r.version >= 3) window.Swal.fire({ icon: 'success', title: 'เชื่อมต่อสำเร็จ', text: 'Google Sheet และ Apps Script (v3) พร้อมใช้งาน ระบบจะตั้งค่าและซิงค์ให้อัตโนมัติ' });
+    else if (r.ok) window.Swal.fire({ icon: 'warning', title: 'Apps Script ยังเป็นเวอร์ชันเก่า', text: 'เชื่อมต่อได้ แต่ต้องวางโค้ดใหม่ (ปุ่มแสดง Apps Script) แล้ว Deploy เป็นเวอร์ชันใหม่ก่อน (Deploy → Manage deployments → Edit → New version)' });
     else window.Swal.fire({ icon: 'warning', title: 'เชื่อมต่อไม่สำเร็จ', text: r.error || 'unknown error' });
+    checkInit();
   };
+
+  const pushAll = async () => {
+    const ok = await confirmDialog(
+      'อัปโหลดข้อมูลทั้งหมดขึ้น Google Sheet?',
+      'ข้อมูลในเครื่องนี้ (เครื่องจักร ใบแจ้งซ่อม ประวัติซ่อม PM ช่าง ตั้งค่า) จะถูกเขียนลงชีตที่เชื่อมต่ออยู่ — ' + (includeDemo ? 'รวมข้อมูลตัวอย่าง' : 'ไม่รวมข้อมูลตัวอย่าง'),
+      'อัปโหลด');
+    if (!ok) return;
+    setBusy(true); setProgress('กำลังเริ่ม...');
+    const r = await window.Cloud.pushAll(db, { includeDemo, onProgress: (d, t) => setProgress('อัปโหลดแล้ว ' + d + ' / ' + t + ' รายการ') });
+    setBusy(false); setProgress('');
+    if (r.ok) { toast('success', 'อัปโหลดข้อมูลขึ้น Google Sheet เรียบร้อย'); checkInit(); }
+    else window.Swal.fire({ icon: 'error', title: 'อัปโหลดไม่สำเร็จ', text: r.error + ' — ตรวจว่าได้วางโค้ด Apps Script ใหม่และ Deploy แล้ว' });
+  };
+
+  const importFromSheet = async () => {
+    const ok = await confirmDialog(
+      'นำเข้าข้อมูลจาก Google Sheet?',
+      'จะอ่านทุกแท็บของชีตที่เชื่อมต่ออยู่ (รองรับข้อมูลรูปแบบเดิม) แล้วเพิ่ม/แทนที่ตามรหัส โดยไม่ลบข้อมูลในเครื่อง',
+      'นำเข้า');
+    if (!ok) return;
+    setBusy(true); setProgress('กำลังดึงข้อมูล...');
+    const r = await window.Cloud.pull({ force: true });
+    setBusy(false); setProgress('');
+    if (!(r.ok && r.data)) { window.Swal.fire({ icon: 'error', title: 'ดึงข้อมูลไม่สำเร็จ', text: r.error || '' }); return; }
+    setDb(prev => window.Cloud.merge(prev, r.data, { union: true }));
+    toast('success', 'นำเข้าข้อมูลเรียบร้อย');
+  };
+
+  const initLabel = { unknown: 'กำลังตรวจสอบ...', yes: 'Google Sheet เป็นฐานข้อมูล — ซิงค์อัตโนมัติทุก ~20 วินาที', no: 'ชีตนี้ยังว่าง — ระบบจะอัปโหลดข้อมูลให้อัตโนมัติเมื่อเปิดเว็บ (หรือกดปุ่มด้านล่าง)', error: 'เชื่อมต่อชีตไม่ได้' }[initState];
+  const initTag = { unknown: 'tag-info', yes: 'tag-good', no: 'tag-warn', error: 'tag-bad' }[initState];
 
   return (
     <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+      <div style={{ gridColumn: '1/-1' }} className="glass-soft rounded-2xl p-4 flex items-center gap-3 flex-wrap">
+        <span className={'tag ' + initTag}>{initLabel}</span>
+        {st.pending > 0 && <span className="tag tag-warn">รอส่งขึ้นชีต {st.pending} รายการ</span>}
+        {st.lastError && <span className="tag tag-bad">ล่าสุด: {st.lastError}</span>}
+        {st.lastOkAt && <span style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>ส่งสำเร็จล่าสุด {new Date(st.lastOkAt).toLocaleTimeString('th-TH')}</span>}
+        <div className="flex-1" />
+        <button className="btn btn-ghost btn-sm" onClick={() => window.Cloud.flush()}>ส่งที่ค้างตอนนี้</button>
+      </div>
+
       <Field label="Apps Script Web App URL">
         <input className="input" value={endpoint} onChange={e => setEndpoint(e.target.value)} />
       </Field>
-      <Field label="Google Sheet ID">
+      <Field label="Google Sheet ID" hint="ส่วนที่อยู่ระหว่าง /d/ และ /edit ในลิงก์ของชีต">
         <input className="input" value={sheetId} onChange={e => setSheetId(e.target.value)} />
       </Field>
       <div style={{ gridColumn: '1/-1' }} className="flex gap-2 flex-wrap">
@@ -583,15 +640,36 @@ function AdminSync() {
           <Icon name="file" size={14} /> {showScript ? 'ซ่อน' : 'แสดง'} Apps Script (Code.gs)
         </button>
       </div>
+
+      <div style={{ gridColumn: '1/-1' }} className="glass-soft rounded-2xl p-4">
+        <div className="font-semibold mb-2">เครื่องมือเสริม (ปกติไม่ต้องใช้ — ระบบทำให้อัตโนมัติ)</div>
+        <div className="flex gap-2 flex-wrap items-center">
+          <button className="btn btn-primary" onClick={pushAll} disabled={busy}>
+            <Icon name="upload" size={14} /> อัปโหลดข้อมูลทั้งหมดขึ้น Google Sheet
+          </button>
+          <label style={{ fontSize: '0.84rem', color: 'var(--ink-dim)' }} className="flex items-center gap-2">
+            <input type="checkbox" checked={includeDemo} onChange={e => setIncludeDemo(e.target.checked)} /> รวมข้อมูลตัวอย่าง (RR-10xx / PM-20xx)
+          </label>
+          <div className="flex-1" />
+          <button className="btn btn-ghost" onClick={importFromSheet} disabled={busy}>
+            <Icon name="download" size={14} /> นำเข้าจาก Google Sheet
+          </button>
+        </div>
+        {progress && <div style={{ marginTop: 8, fontSize: '0.84rem', color: '#a8d2ff' }}>{progress}</div>}
+      </div>
+
       <div style={{ gridColumn: '1/-1', fontSize: '0.88rem', color: 'var(--ink-dim)', lineHeight: 1.7 }} className="glass-soft rounded-2xl p-4">
-        <b>คำแนะนำติดตั้ง Apps Script:</b>
+        <b>ตั้งค่า Google Sheet บัญชีใหม่:</b>
         <ol style={{ paddingLeft: 20, marginTop: 6 }}>
-          <li>ไปที่ Google Sheet → Extensions → Apps Script</li>
-          <li>วางโค้ดด้านล่างนี้ (ปุ่ม "แสดง") แทนที่ทั้งหมด แล้ว Save</li>
-          <li>คลิก Deploy → New deployment → Type: <b>Web app</b></li>
-          <li>Execute as: <b>Me</b> / Who has access: <b>Anyone</b> → Deploy</li>
-          <li>คัดลอก Web app URL มาวางในช่องด้านบน</li>
+          <li>ล็อกอิน Google บัญชีใหม่ → สร้าง Google Sheet เปล่า แล้วคัดลอก Sheet ID จากลิงก์</li>
+          <li>ใน Sheet เลือก Extensions → Apps Script → วางโค้ดจากปุ่ม "แสดง Apps Script" แทนที่ทั้งหมด แล้ว Save</li>
+          <li>Deploy → New deployment → Type: <b>Web app</b> → Execute as: <b>Me</b> / Who has access: <b>Anyone</b> → Deploy (อนุญาตสิทธิ์ตามที่ขอ)</li>
+          <li>คัดลอก Web app URL และ Sheet ID มาวางในช่องด้านบน กดบันทึก แล้วกดทดสอบเชื่อมต่อ</li>
+          <li>เสร็จแล้ว — ระบบอัปโหลดข้อมูลตั้งต้นให้เองครั้งเดียว หลังจากนั้นทุกการบันทึกจะขึ้นชีตทันที และทุกเครื่องดึงข้อมูลล่าสุดจากชีตอัตโนมัติ</li>
         </ol>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)', marginTop: 6 }}>
+          ค่าที่บันทึกตรงนี้มีผลเฉพาะเบราว์เซอร์นี้ ถ้าต้องการให้ทุกเครื่องใช้ชีตใหม่พร้อมกัน ต้องแก้ค่าเริ่มต้นใน api.js
+        </div>
       </div>
       {showScript && (
         <pre style={{
@@ -606,38 +684,58 @@ function AdminSync() {
   );
 }
 
-const APPS_SCRIPT_CODE = `// Maintenance IFS — Google Apps Script backend
-// Deploy as Web app: Execute as Me, Anyone access.
-const SHEETS = ['Settings','Machines','RepairRequests','RepairHistory','PMPlan','PMRecords','Users','Summary'];
+const APPS_SCRIPT_CODE = `// Maintenance IFS — Google Apps Script backend (v3)
+// Deploy as Web app: Execute as Me, Who has access: Anyone.
+// After pasting this code, use Deploy > Manage deployments > Edit > New version
+// (or create a new deployment) so the changes go live.
+
+const SHEETS = ['Settings','Machines','RepairRequests','RepairHistory','PMPlan','PMRecords','Technicians','Users','Summary'];
+const DATA_SHEETS = ['Settings','Machines','RepairRequests','RepairHistory','PMPlan','PMRecords','Technicians'];
 const ROOT_FOLDER = 'MaintenanceIFS';  // Drive folder for uploaded images
+
+// A counter that changes on every write. Clients poll it (cheap) and only
+// download the sheets when it has moved.
+function getVer() { return PropertiesService.getScriptProperties().getProperty('ver') || '0'; }
+function bumpVer() { PropertiesService.getScriptProperties().setProperty('ver', String(Date.now())); }
+const WRITE_ACTIONS = { upsertMany: 1, removeMany: 1, append: 1, update: 1, remove: 1, bulkPut: 1 };
 
 function doGet(e) {
   const p = e.parameter || {};
   const action = p.action || 'ping';
   try {
+    if (action === 'ver') return out({ ok: true, ver: getVer() });
     ensureSheets(p.sheetId);
-    if (action === 'ping') return out({ ok:true, ts: new Date().toISOString() });
-    if (action === 'init') return out({ ok:true, data: readAll(p.sheetId) });
-    if (action === 'list') return out({ ok:true, data: readSheet(p.sheetId, p.sheet) });
-    return out({ ok:false, error:'unknown action' });
+    if (action === 'ping') return out({ ok: true, ts: new Date().toISOString(), version: 3, ver: getVer() });
+    if (action === 'init') return out({ ok: true, data: readAll(p.sheetId) });
+    if (action === 'list') return out({ ok: true, data: readSheet(p.sheetId, p.sheet) });
+    return out({ ok: false, error: 'unknown action' });
   } catch (err) {
-    return out({ ok:false, error: String(err) });
+    return out({ ok: false, error: String(err) });
   }
 }
 
 function doPost(e) {
+  const lock = LockService.getScriptLock();
   try {
+    lock.waitLock(25000);
     const body = JSON.parse(e.postData.contents);
     ensureSheets(body.sheetId);
-    const a = body.action;
-    if (a === 'append')      return out({ ok:true, data: appendRow(body.sheetId, body.payload.sheet, body.payload.row) });
-    if (a === 'update')      return out({ ok:true, data: updateRow(body.sheetId, body.payload.sheet, body.payload.key, body.payload.keyField, body.payload.row) });
-    if (a === 'remove')      return out({ ok:true, data: removeRow(body.sheetId, body.payload.sheet, body.payload.key, body.payload.keyField) });
-    if (a === 'bulkPut')     return out({ ok:true, data: bulkPut(body.sheetId, body.payload.sheet, body.payload.rows) });
-    if (a === 'uploadImage') return out(uploadImage(body.payload));
-    return out({ ok:false, error:'unknown action' });
+    const a = body.action, p = body.payload || {};
+    let res;
+    if (a === 'upsertMany')       res = { ok: true, data: upsertMany(body.sheetId, p.sheet, p.keyField, p.rows) };
+    else if (a === 'removeMany')  res = { ok: true, data: removeMany(body.sheetId, p.sheet, p.keyField, p.keys) };
+    else if (a === 'append')      res = { ok: true, data: appendRow(body.sheetId, p.sheet, p.row) };
+    else if (a === 'update')      res = { ok: true, data: updateRow(body.sheetId, p.sheet, p.key, p.keyField, p.row) };
+    else if (a === 'remove')      res = { ok: true, data: removeRow(body.sheetId, p.sheet, p.key, p.keyField) };
+    else if (a === 'bulkPut')     res = { ok: true, data: bulkPut(body.sheetId, p.sheet, p.rows) };
+    else if (a === 'uploadImage') res = uploadImage(p);
+    else return out({ ok: false, error: 'unknown action' });
+    if (WRITE_ACTIONS[a]) bumpVer();   // after the write, so readers never miss it
+    return out(res);
   } catch (err) {
-    return out({ ok:false, error: String(err) });
+    return out({ ok: false, error: String(err) });
+  } finally {
+    try { lock.releaseLock(); } catch (x) {}
   }
 }
 
@@ -649,7 +747,7 @@ function ss(id) { return SpreadsheetApp.openById(id); }
 
 function ensureSheets(id) {
   const s = ss(id);
-  SHEETS.forEach(name => { if (!s.getSheetByName(name)) s.insertSheet(name); });
+  SHEETS.forEach(function (name) { if (!s.getSheetByName(name)) s.insertSheet(name); });
 }
 
 function readSheet(id, name) {
@@ -658,24 +756,90 @@ function readSheet(id, name) {
   const v = sh.getDataRange().getValues();
   if (v.length < 2) return [];
   const head = v[0];
-  return v.slice(1).map(r => Object.fromEntries(head.map((h,i)=>[h, r[i]])));
+  return v.slice(1).map(function (r) {
+    const o = {};
+    head.forEach(function (h, i) { o[h] = r[i]; });
+    return o;
+  });
 }
 
+// Users is read separately (action=list) and never bundled into init.
 function readAll(id) {
   const out = {};
-  SHEETS.forEach(n => out[n] = readSheet(id, n));
+  DATA_SHEETS.forEach(function (n) { out[n] = readSheet(id, n); });
   return out;
 }
 
+function headerOf(sh) {
+  if (sh.getLastRow() < 1 || sh.getLastColumn() < 1) return [];
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  return (head.length === 1 && head[0] === '') ? [] : head;
+}
+
+// Insert or update many rows by key. Columns are added automatically, and
+// cells are written as plain text so dates / ids are never auto-converted.
+function upsertMany(id, name, keyField, rows) {
+  if (!rows || !rows.length) return 0;
+  const sh = ss(id).getSheetByName(name);
+  let head = headerOf(sh);
+  if (head.length === 0) head = [keyField];
+  else if (head.indexOf(keyField) < 0) head.push(keyField);
+  rows.forEach(function (r) {
+    Object.keys(r).forEach(function (k) { if (head.indexOf(k) < 0) head.push(k); });
+  });
+  if (sh.getMaxColumns() < head.length) sh.insertColumnsAfter(sh.getMaxColumns(), head.length - sh.getMaxColumns());
+  sh.getRange(1, 1, 1, head.length).setNumberFormat('@').setValues([head]);
+
+  const keyCol = head.indexOf(keyField) + 1;
+  const lastRow = sh.getLastRow();
+  const existing = {};
+  if (lastRow > 1) {
+    sh.getRange(2, keyCol, lastRow - 1, 1).getValues().forEach(function (c, i) { existing[String(c[0])] = i + 2; });
+  }
+
+  const append = [];
+  rows.forEach(function (r) {
+    const arr = head.map(function (h) { const v = r[h]; return (v === undefined || v === null) ? '' : v; });
+    const at = existing[String(r[keyField])];
+    if (at) sh.getRange(at, 1, 1, head.length).setNumberFormat('@').setValues([arr]);
+    else append.push(arr);
+  });
+  if (append.length) {
+    const start = sh.getLastRow() + 1;
+    const need = start + append.length - 1;
+    if (sh.getMaxRows() < need) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows());
+    sh.getRange(start, 1, append.length, head.length).setNumberFormat('@').setValues(append);
+  }
+  return rows.length;
+}
+
+function removeMany(id, name, keyField, keys) {
+  if (!keys || !keys.length) return 0;
+  const sh = ss(id).getSheetByName(name);
+  const last = sh.getLastRow();
+  if (last < 2) return 0;
+  const col = headerOf(sh).indexOf(keyField);
+  if (col < 0) return 0;
+  const set = {};
+  keys.forEach(function (k) { set[String(k)] = true; });
+  const vals = sh.getRange(2, col + 1, last - 1, 1).getValues();
+  let n = 0;
+  for (let i = vals.length - 1; i >= 0; i--) {
+    if (set[String(vals[i][0])]) { sh.deleteRow(i + 2); n++; }
+  }
+  return n;
+}
+
+/* ---------- legacy single-row actions (kept for compatibility) ---------- */
 function appendRow(id, name, row) {
   const sh = ss(id).getSheetByName(name);
-  const head = sh.getRange(1,1,1,Math.max(1,sh.getLastColumn())).getValues()[0];
-  if (head.length === 0 || head[0] === '') {
+  const head = headerOf(sh);
+  if (head.length === 0) {
     const keys = Object.keys(row);
-    sh.getRange(1,1,1,keys.length).setValues([keys]);
-    sh.appendRow(keys.map(k => row[k] ?? ''));
+    sh.getRange(1, 1, 1, keys.length).setValues([keys]);
+    sh.appendRow(keys.map(function (k) { return row[k] === undefined ? '' : row[k]; }));
   } else {
-    sh.appendRow(head.map(h => row[h] ?? ''));
+    sh.appendRow(head.map(function (h) { return row[h] === undefined ? '' : row[h]; }));
   }
   return true;
 }
@@ -685,8 +849,10 @@ function bulkPut(id, name, rows) {
   const sh = ss(id).getSheetByName(name);
   sh.clear();
   const keys = Object.keys(rows[0]);
-  sh.getRange(1,1,1,keys.length).setValues([keys]);
-  sh.getRange(2,1,rows.length,keys.length).setValues(rows.map(r => keys.map(k => r[k] ?? '')));
+  sh.getRange(1, 1, 1, keys.length).setValues([keys]);
+  sh.getRange(2, 1, rows.length, keys.length).setValues(rows.map(function (r) {
+    return keys.map(function (k) { return r[k] === undefined ? '' : r[k]; });
+  }));
   return true;
 }
 
@@ -695,10 +861,11 @@ function updateRow(id, name, key, keyField, patch) {
   const v = sh.getDataRange().getValues();
   const head = v[0]; const col = head.indexOf(keyField);
   if (col < 0) throw 'unknown keyField';
-  for (let i=1;i<v.length;i++) {
+  for (let i = 1; i < v.length; i++) {
     if (String(v[i][col]) === String(key)) {
-      Object.keys(patch).forEach(k => {
-        const c = head.indexOf(k); if (c >= 0) sh.getRange(i+1, c+1).setValue(patch[k]);
+      Object.keys(patch).forEach(function (k) {
+        const c = head.indexOf(k);
+        if (c >= 0) sh.getRange(i + 1, c + 1).setNumberFormat('@').setValue(patch[k]);
       });
       return true;
     }
@@ -710,37 +877,36 @@ function removeRow(id, name, key, keyField) {
   const sh = ss(id).getSheetByName(name);
   const v = sh.getDataRange().getValues();
   const head = v[0]; const col = head.indexOf(keyField);
-  for (let i=1;i<v.length;i++) {
-    if (String(v[i][col]) === String(key)) { sh.deleteRow(i+1); return true; }
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][col]) === String(key)) { sh.deleteRow(i + 1); return true; }
   }
   return false;
 }
 
 /* ---------- Image upload ---------- */
-// Decodes a data: URL, writes to Drive folder, returns a public view URL.
+// Decodes a data: URL, writes to a Drive folder, returns a public view URL.
 function uploadImage(payload) {
   const dataUrl = payload.dataUrl || '';
   const name = payload.name || ('img-' + Date.now() + '.jpg');
   const subfolder = payload.folder || 'misc';
-  const m = dataUrl.match(/^data:(image\\/[a-zA-Z+]+);base64,(.+)$/);
-  if (!m) return { ok:false, error:'bad dataUrl' };
-  const mime = m[1];
+  const m = dataUrl.match(/^data:(image[/][a-zA-Z+]+);base64,(.+)$/);
+  if (!m) return { ok: false, error: 'bad dataUrl' };
   const bytes = Utilities.base64Decode(m[2]);
-  const blob = Utilities.newBlob(bytes, mime, name);
+  const blob = Utilities.newBlob(bytes, m[1], name);
   const folder = ensureFolder(subfolder);
   const file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return { ok:true, url: 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w2000', id: file.getId() };
+  return { ok: true, url: 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w2000', id: file.getId() };
 }
 
 // Ensures /MaintenanceIFS/<subfolder>/ exists; returns the leaf folder.
 function ensureFolder(subPath) {
   const parts = (ROOT_FOLDER + '/' + (subPath || '')).split('/').filter(Boolean);
   let parent = DriveApp.getRootFolder();
-  for (const name of parts) {
+  parts.forEach(function (name) {
     const it = parent.getFoldersByName(name);
     parent = it.hasNext() ? it.next() : parent.createFolder(name);
-  }
+  });
   return parent;
 }
 `;

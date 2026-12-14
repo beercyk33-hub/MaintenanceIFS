@@ -29,7 +29,7 @@ const NAV = [
   { key: 'admin',        label: 'ส่วนผู้ดูแลระบบ',    icon: 'shield'    },
 ];
 
-const Header = ({ db, conn, onTest, onLoad, onNav, onMenu, sidebarCollapsed, currentUser, onUserClick }) => (
+const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarCollapsed, currentUser, onUserClick }) => (
   <div className="glass rounded-3xl px-5 py-4 fade-in">
     <div className="flex items-center gap-3 flex-wrap">
       <button className="btn btn-ghost btn-sm" onClick={onMenu} aria-label="Toggle sidebar" title="Toggle sidebar">
@@ -54,7 +54,7 @@ const Header = ({ db, conn, onTest, onLoad, onNav, onMenu, sidebarCollapsed, cur
               WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
               letterSpacing: '-0.01em', lineHeight: 1,
             }}>{db.settings.systemName}</div>
-            <ConnDot conn={conn} />
+            <ConnDot conn={conn} pending={pending} />
           </div>
           <div className="mt-1.5 flex items-center gap-x-4 gap-y-1 flex-wrap" style={{ fontSize: '0.82rem', color: 'var(--ink-dim)' }}>
             <span className="flex items-center gap-1.5"><Icon name="location" size={13} />{db.settings.company}</span>
@@ -85,13 +85,14 @@ const Header = ({ db, conn, onTest, onLoad, onNav, onMenu, sidebarCollapsed, cur
   </div>
 );
 
-const ConnDot = ({ conn }) => {
+const ConnDot = ({ conn, pending }) => {
   const label = { online: 'Google Sheet: ออนไลน์', offline: 'ออฟไลน์ (ใช้ข้อมูลในเครื่อง)', loading: 'กำลังเชื่อมต่อ...' }[conn] || 'ไม่ทราบ';
   const cls   = { online: 'dot-good', offline: 'dot-bad', loading: 'dot-warn' }[conn] || 'dot-warn';
   return (
     <span className="tag" style={{ background: 'rgba(255,255,255,0.05)' }}>
       <span className={'dot ' + cls} />
       <span style={{ fontSize: '0.74rem' }}>{label}</span>
+      {pending > 0 && <span style={{ fontSize: '0.7rem', color: '#ffd580', marginLeft: 6 }}>· รอส่ง {pending}</span>}
     </span>
   );
 };
@@ -204,6 +205,7 @@ function App() {
     setDb(prev => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       window.DB.save(next);
+      if (window.Cloud && next !== prev) window.Cloud.track(prev, next);
       return next;
     });
   };
@@ -233,31 +235,96 @@ function App() {
     }
   };
 
+  // Merge sheet data into the local db without re-queuing it for upload.
+  const applyCloud = (data, opts) => setDb(prev => {
+    const next = window.Cloud.merge(prev, data, opts);
+    if (JSON.stringify(next) === JSON.stringify(prev)) return prev;
+    window.DB.save(next);
+    window.Cloud.latest = next;
+    return next;
+  });
+
   const loadFromCloud = async () => {
     setConn('loading');
     window.Swal.fire({ title: 'กำลังโหลดข้อมูล...', didOpen: () => window.Swal.showLoading(), allowOutsideClick: false });
-    const r = await window.Api.init();
+    const r = await window.Cloud.pull();
     window.Swal.close();
-    if (r && r.ok && r.data) {
-      setDbAndSave(prev => ({ ...prev, ...r.data }));
-      setConn('online');
-      toast('success', 'ดึงข้อมูลจาก Google Sheet เรียบร้อย');
-    } else {
+    if (!r.ok) {
       setConn('offline');
       window.Swal.fire({
-        icon: 'info',
-        title: 'ใช้ข้อมูลในเครื่อง',
+        icon: 'info', title: 'ใช้ข้อมูลในเครื่อง',
         text: 'ดึงข้อมูลจาก Google Sheet ไม่ได้ ระบบจะใช้ข้อมูลที่บันทึกไว้ในเครื่องแทน',
       });
+      return;
     }
+    setConn('online');
+    if (!r.initialized) {
+      window.Swal.fire({
+        icon: 'info', title: 'Google Sheet นี้ยังไม่ได้ตั้งค่าเริ่มต้น',
+        text: 'ไปที่ ส่วนผู้ดูแลระบบ → การเชื่อมต่อ แล้วกด "อัปโหลดข้อมูลทั้งหมดขึ้น Google Sheet" ก่อน',
+      });
+      return;
+    }
+    applyCloud(r.data);
+    toast('success', 'ดึงข้อมูลจาก Google Sheet เรียบร้อย');
   };
 
+  // Google Sheet is the database. Runs on start, every ~20 s, on focus and after
+  // connection settings change. Asks the script for a tiny change counter first
+  // and only downloads the sheets when something changed.
+  const lastVer = React.useRef(null);
+  const busyRef = React.useRef(false);
+
+  // First device to connect to an empty sheet uploads the starting data.
+  const autoInit = async () => {
+    const p = await window.Api.ping();
+    if (!(p && p.ok && p.version >= 3)) return false;        // old script: leave alone
+    const r = await window.Cloud.pushAll(window.DB.load(), { includeDemo: false });
+    if (r.ok) toast('success', 'ตั้งค่าฐานข้อมูล Google Sheet ให้อัตโนมัติแล้ว');
+    return r.ok;
+  };
+
+  const autoPull = async (force) => {
+    if (!window.Cloud || busyRef.current) return;
+    if (document.hidden && !force) return;
+    busyRef.current = true;
+    try {
+      const v = await window.Api.version();
+      const ver = v && v.ok && v.ver != null ? String(v.ver) : null;
+      if (!force && ver !== null && ver === lastVer.current) { setConn('online'); return; }   // nothing changed
+      const r = await window.Cloud.pull();
+      if (!r.ok) { setConn('offline'); return; }
+      setConn('online');
+      if (!r.initialized) {
+        if (await autoInit()) lastVer.current = null;
+        return;
+      }
+      if (r.data) applyCloud(r.data);
+      if (window.syncUsersFromCloud) {
+        const us = await window.syncUsersFromCloud(window.DB.load().users || []);
+        if (us) applyUsers(us);
+      }
+      lastVer.current = ver;
+      window.Cloud.flush();
+    } finally { busyRef.current = false; }
+  };
+  window.__syncNow = () => { lastVer.current = null; return autoPull(true); };
+
   // ping silently on mount
+  const [syncPending, setSyncPending] = React.useState(() => (window.Cloud ? window.Cloud.pending() : 0));
+  React.useEffect(() => {
+    if (!window.Cloud) return;
+    const off = window.Cloud.onChange(st => setSyncPending(st.pending));
+    autoPull(true);
+    const timer = setInterval(() => autoPull(false), 20000);
+    const vis = () => { if (!document.hidden) autoPull(false); };
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('focus', vis);
+    return () => { off(); clearInterval(timer); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', vis); };
+  }, []);
+
   React.useEffect(() => {
     testConn(true);
-    // Pick up new registrations / approvals from the shared sheet.
-    window.syncUsersFromCloud && window.syncUsersFromCloud(window.DB.load().users || [])
-      .then(m => { if (m) applyUsers(m); }).catch(() => {});
   }, []);
 
   // admin gate
@@ -292,7 +359,7 @@ function App() {
   return (
     <DBContext.Provider value={{ db, setDb: setDbAndSave }}>
       <div className="mx-auto px-2 sm:px-3 md:px-4 lg:px-6 py-2 sm:py-3 md:py-4 lg:py-6" style={{ maxWidth: '100vw', overflowX: 'hidden' }}>
-        <Header db={db} conn={conn}
+        <Header db={db} conn={conn} pending={syncPending}
                 onTest={() => testConn(false)} onLoad={loadFromCloud}
                 onNav={setRoute} onMenu={() => setSidebarCollapsed(!sidebarCollapsed)}
                 sidebarCollapsed={effectiveCollapsed}

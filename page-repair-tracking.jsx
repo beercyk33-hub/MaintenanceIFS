@@ -40,10 +40,6 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
       ...prev,
       repairRequests: prev.repairRequests.map(r => r.id === next.id ? next : r),
     }));
-    window.Api && window.Api.update && window.Api.update('RepairRequests', next.id, 'id', {
-      status: next.status,
-      approvals: JSON.stringify(next.approvals),
-    }).catch(() => {});
     toast('success', slot.status === 'approved' ? 'อนุมัติเรียบร้อย' : 'บันทึกการปฏิเสธแล้ว');
     setApproving(slot.status === 'rejected' || window.isFullyApproved(next) ? null : next);
   };
@@ -62,7 +58,6 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
       ...prev,
       repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, status: newStatus.value } : x),
     }));
-    window.Api && window.Api.update && window.Api.update('RepairRequests', r.id, 'id', { status: newStatus.value }).catch(()=>{});
     toast('success', 'อัปเดตสถานะแล้ว');
   };
 
