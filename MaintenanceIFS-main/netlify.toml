@@ -1,0 +1,34 @@
+# Static site — no build step. The MQTT proxy function uses Node's native
+# WebSocket so it has zero npm dependencies.
+[build]
+  publish = "."
+  command = ""
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# SPA-style fallback: any unknown path returns the dashboard (index.html).
+# Functions matched first via the explicit /api/* rewrite below.
+[[redirects]]
+  from = "/api/iot-values"
+  to = "/.netlify/functions/iot-values"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Don't aggressively cache the entry document or seed data — the
+# ?v= cache-buster on script tags handles JS/CSS, but the HTML
+# itself must always be fresh so new ?v= values are seen.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"

@@ -1,0 +1,350 @@
+// Authentication + role-based authorization helpers.
+// Single source of truth for "who is logged in" plus the role → approval-step
+// mapping used by the approval flow.
+
+// Roles that exist in the system. The first 4 map 1-to-1 onto the approval steps.
+const USER_ROLES = [
+  { value: 'Admin',       label: 'Administrator',  approves: 'all' },
+  { value: 'DeptManager', label: 'ผู้จัดการแผนก',  approves: 'deptManager' },
+  { value: 'QA',          label: 'QA Officer',     approves: 'qaRisk' },
+  { value: 'Safety',      label: 'Safety Officer', approves: 'safety' },
+  { value: 'COO',         label: 'COO',            approves: 'coo' },
+  { value: 'Maintenance', label: 'ช่างซ่อมบำรุง', approves: 'none' },
+  { value: 'Reporter',    label: 'ผู้แจ้งซ่อม',     approves: 'none' },
+];
+
+const AUTH_KEY = 'mifs.currentUser';
+
+function loadCurrentUser() {
+  try {
+    const raw = localStorage.getItem(AUTH_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function saveCurrentUser(u) {
+  if (u) localStorage.setItem(AUTH_KEY, JSON.stringify(u));
+  else localStorage.removeItem(AUTH_KEY);
+}
+
+// Can a user role approve a given approval step key?
+function canApproveStep(user, stepKey) {
+  if (!user) return false;
+  const role = USER_ROLES.find(r => r.value === user.role);
+  if (!role) return false;
+  return role.approves === 'all' || role.approves === stepKey;
+}
+function allowedSteps(user) {
+  if (!user) return [];
+  const role = USER_ROLES.find(r => r.value === user.role);
+  if (!role) return [];
+  if (role.approves === 'all') return ['deptManager', 'qaRisk', 'safety', 'coo'];
+  if (role.approves === 'none') return [];
+  return [role.approves];
+}
+
+
+// ---------------------------------------------------------------------------
+// Self-registration + admin approval helpers
+// ---------------------------------------------------------------------------
+// Accounts that ship with the app. Cloud rows may never overwrite these and
+// nobody may register with these names.
+const BUILTIN_USERNAMES = ['admin', 'maint', 'manager', 'qa', 'safety', 'coo'];
+
+// Account status: undefined/'approved' = can log in, 'pending' = waiting for
+// an admin, 'rejected' = declined by an admin.
+const USER_STATUS = {
+  approved: { label: 'อนุมัติแล้ว',   tag: 'tag-good' },
+  pending:  { label: 'รออนุมัติ',     tag: 'tag-warn' },
+  rejected: { label: 'ไม่อนุมัติ',    tag: 'tag-bad'  },
+};
+const userStatus = (u) => (u && u.status) || 'approved';
+
+// SHA-256(username + password). New accounts never store the plain password.
+async function hashPassword(username, password) {
+  if (!(window.crypto && window.crypto.subtle)) {
+    throw new Error('เบราว์เซอร์นี้ไม่รองรับการเข้ารหัสรหัสผ่าน (ต้องเปิดผ่าน https)');
+  }
+  const data = new TextEncoder().encode('mifs:' + String(username).toLowerCase() + ':' + password);
+  const buf = await window.crypto.subtle.digest('SHA-256', data);
+  const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  return 'sha256:' + hex;
+}
+
+async function verifyPassword(user, password) {
+  if (user.passwordHash) {
+    try { return user.passwordHash === await hashPassword(user.username, password); }
+    catch { return false; }
+  }
+  return String(user.password) === password;   // legacy / seeded accounts
+}
+
+// The row shape stored in the "Users" Google Sheet (fixed key order so the
+// sheet header is the same no matter which device writes first).
+function userToRow(u) {
+  return {
+    username:     u.username,
+    name:         u.name || '',
+    department:   u.department || '',
+    phone:        u.phone || '',
+    role:         u.role || 'Reporter',
+    status:       userStatus(u),
+    passwordHash: u.passwordHash || '',
+    createdAt:    u.createdAt || '',
+    approvedBy:   u.approvedBy || '',
+    approvedAt:   u.approvedAt || '',
+  };
+}
+
+// Pull the Users sheet and fold it into the local list. Cloud wins for
+// registered accounts; built-in accounts are never touched.
+function mergeCloudUsers(local, rows) {
+  const map = new Map((local || []).map(u => [u.username, u]));
+  for (const r of rows || []) {
+    const username = String(r.username || '').trim().toLowerCase();
+    if (!username || BUILTIN_USERNAMES.includes(username)) continue;
+    const prev = map.get(username) || {};
+    const next = {
+      ...prev,
+      username,
+      name:       r.name || prev.name || username,
+      department: r.department || '',
+      phone:      r.phone ? String(r.phone) : '',
+      role:       r.role || prev.role || 'Reporter',
+      status:     r.status || 'approved',
+      createdAt:  r.createdAt || prev.createdAt || '',
+      approvedBy: r.approvedBy || '',
+      approvedAt: r.approvedAt || '',
+      synced:     true,
+    };
+    if (r.passwordHash) { next.passwordHash = r.passwordHash; delete next.password; }
+    map.set(username, next);
+  }
+  return Array.from(map.values());
+}
+
+// Save one account to the sheet (update, or append if the row is missing).
+// Returns true on success.
+async function cloudSaveUser(user) {
+  if (!window.Api) return false;
+  const row = userToRow(user);
+  const r = await window.Api.update('Users', row.username, 'username', row);
+  if (r && r.ok && r.data === true) return true;
+  if (r && r.ok) {                       // row not found → add it
+    const a = await window.Api.append('Users', row);
+    return !!(a && a.ok);
+  }
+  return false;
+}
+
+// Refresh local users from the sheet and push any local-only (unsynced)
+// registrations. Returns the merged list, or null if the cloud is unreachable.
+async function syncUsersFromCloud(localUsers) {
+  if (!window.Api) return null;
+  const r = await window.Api.list('Users');
+  if (!(r && r.ok && Array.isArray(r.data))) return null;
+  let merged = mergeCloudUsers(localUsers, r.data);
+  const inCloud = new Set(r.data.map(x => String(x.username || '').toLowerCase()));
+  for (const u of merged) {
+    if (u.synced === false && !inCloud.has(u.username)) {
+      if (await cloudSaveUser(u)) merged = merged.map(x => x.username === u.username ? { ...x, synced: true } : x);
+    }
+  }
+  return merged;
+}
+
+// ---- Visual: current-user chip (header) ----
+const UserChip = ({ user, onClick }) => (
+  <button onClick={onClick} className="btn btn-sm btn-ghost"
+          title={user ? 'คลิกเพื่อออกจากระบบ' : 'คลิกเพื่อเข้าสู่ระบบ'}>
+    <Icon name="user" size={14} />
+    {user ? (
+      <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.1 }}>
+        <span style={{ fontSize: '0.82rem' }}>{user.name}</span>
+        <span style={{ fontSize: '0.65rem', color: 'var(--ink-faint)', fontWeight: 500 }}>{user.role}</span>
+      </span>
+    ) : (
+      <span>เข้าสู่ระบบ</span>
+    )}
+  </button>
+);
+
+// ---- Login dialog ----
+const LoginDialog = ({ users, onClose, onLogin, onUsersSync, onRegister, message }) => {
+  const [u, setU] = React.useState('');
+  const [p, setP] = React.useState('');
+  const [err, setErr] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [mode, setMode] = React.useState('login');   // 'login' | 'register'
+  const [notice, setNotice] = React.useState('');
+
+  const submit = async (e) => {
+    e && e.preventDefault();
+    if (busy) return;
+    setErr(''); setBusy(true);
+    try {
+      // Pick up approvals made on another device before checking.
+      let list = users || [];
+      const merged = await syncUsersFromCloud(list);
+      if (merged) { list = merged; onUsersSync && onUsersSync(merged); }
+
+      const name = u.trim().toLowerCase();
+      const user = list.find(x => String(x.username).toLowerCase() === name);
+      if (!user || !(await verifyPassword(user, p))) { setErr('Username หรือ Password ไม่ถูกต้อง'); return; }
+      const st = userStatus(user);
+      if (st === 'pending')  { setErr('บัญชีนี้ยังรอการอนุมัติจากผู้ดูแลระบบ'); return; }
+      if (st === 'rejected') { setErr('บัญชีนี้ไม่ได้รับการอนุมัติ กรุณาติดต่อผู้ดูแลระบบ'); return; }
+      onLogin({ username: user.username, name: user.name, role: user.role, loggedInAt: new Date().toISOString() });
+    } finally { setBusy(false); }
+  };
+
+  if (mode === 'register') {
+    return (
+      <RegisterForm users={users} onUsersSync={onUsersSync} onRegister={onRegister}
+                    onClose={onClose}
+                    onBack={(msg) => { if (msg) setNotice(msg); setMode('login'); }} />
+    );
+  }
+
+  return (
+    <Modal open={true} onClose={onClose} title="เข้าสู่ระบบ" size="sm"
+           footer={
+             <>
+               <button className="btn btn-ghost" onClick={onClose}>ยกเลิก</button>
+               <button className="btn btn-primary" onClick={submit} disabled={busy}>
+                 <Icon name="check" size={14} /> {busy ? 'กำลังตรวจสอบ...' : 'เข้าสู่ระบบ'}
+               </button>
+             </>
+           }>
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        {notice && (
+          <div className="rounded-xl px-3 py-2" style={{
+            background: 'rgba(52,227,165,0.12)', border: '1px solid rgba(52,227,165,0.4)',
+            fontSize: '0.85rem',
+          }}>{notice}</div>
+        )}
+        {message && (
+          <div className="rounded-xl px-3 py-2" style={{
+            background: 'rgba(108,140,255,0.12)', border: '1px solid rgba(108,140,255,0.35)',
+            fontSize: '0.85rem',
+          }}>{message}</div>
+        )}
+        <Field label="Username" required>
+          <input className="input" value={u} onChange={e => setU(e.target.value)} autoFocus placeholder="ชื่อผู้ใช้" />
+        </Field>
+        <Field label="Password" required>
+          <input className="input" type="password" value={p} onChange={e => setP(e.target.value)} placeholder="รหัสผ่าน" />
+        </Field>
+        {err && <div style={{ color: '#ff8aa1', fontSize: '0.85rem' }}>{err}</div>}
+        <button type="submit" style={{ display: 'none' }} />
+        <div className="glass-soft rounded-xl px-3 py-2 flex items-center justify-between gap-2" style={{ fontSize: '0.85rem' }}>
+          <span style={{ color: 'var(--ink-dim)' }}>ยังไม่มีบัญชี?</span>
+          <button type="button" className="btn btn-sm" onClick={() => { setErr(''); setNotice(''); setMode('register'); }}>
+            <Icon name="plus" size={13} /> ลงทะเบียนใช้งาน
+          </button>
+        </div>
+        <div className="glass-soft rounded-xl px-3 py-2" style={{ fontSize: '0.78rem', color: 'var(--ink-dim)' }}>
+          <div style={{ fontWeight: 600, marginBottom: 4 }}>ทดสอบ — บัญชีตัวอย่าง</div>
+          <div>admin / manager / qa / safety / coo / maint · รหัส 1234</div>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
+// ---- Registration form (shown inside the login dialog) ----
+const RegisterForm = ({ users, onUsersSync, onRegister, onClose, onBack }) => {
+  const [f, setF] = React.useState({ username: '', name: '', department: '', phone: '', password: '', confirm: '' });
+  const [err, setErr] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const set = (k) => (e) => setF(prev => ({ ...prev, [k]: e.target.value }));
+
+  const submit = async (e) => {
+    e && e.preventDefault();
+    if (busy) return;
+    setErr('');
+    const username = f.username.trim().toLowerCase();
+    const name = f.name.trim();
+    if (!/^[a-z0-9_.]{4,20}$/.test(username)) { setErr('Username ต้องเป็นตัวอักษรอังกฤษ ตัวเลข _ หรือ . ยาว 4–20 ตัว'); return; }
+    if (!name) { setErr('กรุณากรอกชื่อ-สกุล'); return; }
+    if (f.password.length < 6) { setErr('รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร'); return; }
+    if (f.password !== f.confirm) { setErr('รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน'); return; }
+
+    setBusy(true);
+    try {
+      // Check against the latest list (including other devices) first.
+      let list = users || [];
+      const merged = await syncUsersFromCloud(list);
+      if (merged) { list = merged; onUsersSync && onUsersSync(merged); }
+      if (BUILTIN_USERNAMES.includes(username) || list.some(x => String(x.username).toLowerCase() === username)) {
+        setErr('Username นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น'); return;
+      }
+
+      const user = {
+        username, name,
+        department: f.department.trim(),
+        phone: f.phone.trim(),
+        role: 'Reporter',
+        status: 'pending',
+        passwordHash: await hashPassword(username, f.password),
+        createdAt: new Date().toISOString(),
+        synced: false,
+      };
+      const ok = await cloudSaveUser(user);
+      user.synced = ok;
+      onRegister && onRegister(user);
+      onBack(ok
+        ? 'ส่งคำขอลงทะเบียนแล้ว กรุณารอผู้ดูแลระบบอนุมัติ จากนั้นจึงเข้าสู่ระบบได้'
+        : 'บันทึกคำขอไว้ในเครื่องนี้แล้ว แต่ส่งไปยังระบบกลางไม่สำเร็จ ระบบจะลองส่งใหม่อัตโนมัติเมื่อเชื่อมต่อได้ — หากผู้ดูแลยังไม่เห็นคำขอ กรุณาแจ้งผู้ดูแลระบบ');
+    } catch (ex) {
+      setErr(String(ex && ex.message || ex));
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <Modal open={true} onClose={onClose} title="ลงทะเบียนใช้งาน" size="sm"
+           footer={
+             <>
+               <button className="btn btn-ghost" onClick={() => onBack()} disabled={busy}>กลับ</button>
+               <button className="btn btn-primary" onClick={submit} disabled={busy}>
+                 <Icon name="check" size={14} /> {busy ? 'กำลังส่ง...' : 'ส่งคำขอ'}
+               </button>
+             </>
+           }>
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <div className="glass-soft rounded-xl px-3 py-2" style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>
+          หลังส่งคำขอ ผู้ดูแลระบบจะตรวจสอบและกำหนดสิทธิ์ให้ ต้องได้รับอนุมัติก่อนจึงจะเข้าสู่ระบบได้
+        </div>
+        <Field label="ชื่อ-สกุล" required>
+          <input className="input" value={f.name} onChange={set('name')} autoFocus placeholder="เช่น สมชาย ใจดี" />
+        </Field>
+        <Field label="Username" required hint="อังกฤษ/ตัวเลข/_/. ยาว 4–20 ตัว">
+          <input className="input" value={f.username} onChange={set('username')} placeholder="ชื่อผู้ใช้" autoComplete="off" />
+        </Field>
+        <Field label="แผนก / ตำแหน่ง">
+          <input className="input" value={f.department} onChange={set('department')} placeholder="เช่น ฝ่ายผลิต" />
+        </Field>
+        <Field label="เบอร์โทร">
+          <input className="input" value={f.phone} onChange={set('phone')} placeholder="08x-xxx-xxxx" inputMode="tel" />
+        </Field>
+        <Field label="Password" required hint="อย่างน้อย 6 ตัวอักษร">
+          <input className="input" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" />
+        </Field>
+        <Field label="ยืนยัน Password" required>
+          <input className="input" type="password" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" />
+        </Field>
+        {err && <div style={{ color: '#ff8aa1', fontSize: '0.85rem' }}>{err}</div>}
+        <button type="submit" style={{ display: 'none' }} />
+      </form>
+    </Modal>
+  );
+};
+
+Object.assign(window, {
+  USER_ROLES, AUTH_KEY,
+  loadCurrentUser, saveCurrentUser,
+  canApproveStep, allowedSteps,
+  UserChip, LoginDialog, RegisterForm,
+  BUILTIN_USERNAMES, USER_STATUS, userStatus,
+  hashPassword, verifyPassword, userToRow,
+  mergeCloudUsers, cloudSaveUser, syncUsersFromCloud,
+});
