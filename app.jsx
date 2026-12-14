@@ -278,7 +278,7 @@ function App() {
   // First device to connect to an empty sheet uploads the starting data.
   const autoInit = async () => {
     const p = await window.Api.ping();
-    if (!(p && p.ok && p.version >= 3)) return false;        // old script: leave alone
+    if (!(p && p.ok && p.version >= 4)) return false;        // old script: leave alone
     const r = await window.Cloud.pushAll(window.DB.load(), { includeDemo: false });
     if (r.ok) toast('success', 'ตั้งค่าฐานข้อมูล Google Sheet ให้อัตโนมัติแล้ว');
     return r.ok;
