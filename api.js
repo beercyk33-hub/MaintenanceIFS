@@ -355,6 +355,70 @@
   // Which sheet tab a record lives in (machines are split by area).
   const sheetOf = (c, rec) => (c.splitBy ? c.splitBy(rec) : c.sheet);
 
+  // One readable tab with a row per repair job: request + photos, repair record
+  // + photos, and approvals. It is an export (one-way); the database tabs
+  // RepairRequests / RepairHistory stay the source the app reads from.
+  const VIEW = { key: 'repairView', sheet: 'ใบแจ้งซ่อม', keyField: 'เลขที่ใบงาน' };
+  const VIEW_ROLES = [
+    { key: 'deptManager', label: 'ผู้จัดการแผนก' },
+    { key: 'qaRisk', label: 'QA ประเมินความเสี่ยง' },
+    { key: 'safety', label: 'Safety' },
+    { key: 'coo', label: 'COO' },
+  ];
+  const APPROVAL_TH = { pending: 'รออนุมัติ', approved: 'อนุมัติ', rejected: 'ไม่อนุมัติ' };
+  const photoUrls = (list) => (Array.isArray(list) ? list : []).map(p => (p && p.url) || '').filter(Boolean);
+  function buildViewRow(db, id) {
+    const req = (db.repairRequests || []).find(r => r && String(r.id) === String(id));
+    if (!req) return null;
+    const hists = (db.repairHistory || []).filter(h => h && String(h.requestId) === String(id));
+    const h = hists[0] || {};     // newest record first
+    const rp = photoUrls(req.photos), hp = photoUrls(h.photos);
+    const roles = VIEW_ROLES;
+    const ap = req.approvals || {};
+    const legacy = !req.approvals || ap.legacy === true;
+    const row = {
+      'เลขที่ใบงาน': String(req.id),
+      'วันที่แจ้ง': req.date || '', 'เวลา': req.time || '',
+      'พื้นที่': req.area || '', 'รหัสเครื่อง': req.machineId || '', 'ชื่อเครื่อง': req.machineName || '',
+      'ผู้แจ้ง': req.reporter || '', 'อาการ/ปัญหา': req.symptom || '',
+      'ความเร่งด่วน': req.urgency || '', 'สถานะ': req.status || '',
+      'ผู้รับงาน': req.assignee || '', 'หมายเหตุ': req.note || '',
+      'รูปแนบแจ้งซ่อม (จำนวน)': rp.length, 'รูปแนบแจ้งซ่อม (ลิงก์)': rp.join('\n'),
+    };
+    for (const role of roles) {
+      const s = ap[role.key] || {};
+      row[role.label + ' - สถานะ'] = legacy ? 'อนุมัติ (ข้อมูลเดิม)' : (APPROVAL_TH[s.status || 'pending'] || s.status || '');
+      row[role.label + ' - ผู้อนุมัติ'] = s.name || '';
+      row[role.label + ' - วันที่'] = s.date || '';
+      row[role.label + ' - หมายเหตุ'] = s.note || '';
+      if (role.key === 'qaRisk') row['QA ระดับความเสี่ยง'] = s.riskLevel || '';
+    }
+    Object.assign(row, {
+      'เลขที่บันทึกซ่อม': h.id || '', 'จำนวนครั้งที่บันทึกซ่อม': hists.length,
+      'วันที่เริ่มซ่อม': h.startDate || '', 'วันที่ซ่อมเสร็จ': h.endDate || '',
+      'รายละเอียดงานซ่อม': h.detail || '', 'สาเหตุ': h.cause || '', 'วิธีแก้ไข': h.solution || '',
+      'อะไหล่ที่ใช้': h.parts || '', 'ค่าใช้จ่าย': h.cost === undefined || h.cost === null ? '' : h.cost,
+      'ช่างผู้ซ่อม': h.technician || '', 'ผลการทดสอบ': h.testResult || '', 'สถานะเครื่องหลังซ่อม': h.afterStatus || '',
+      'รูปแนบแก้ไข (จำนวน)': hp.length, 'รูปแนบแก้ไข (ลิงก์)': hp.join('\n'),
+      'อัปเดตล่าสุด': new Date().toISOString(),
+    });
+    return row;
+  }
+  // Request ids whose view row must be rewritten after prev -> next.
+  function viewIds(prev, next) {
+    const ids = new Set();
+    const diff = (a, b, idOf) => {
+      const am = new Map((a || []).filter(r => r && r.id != null).map(r => [String(r.id), r]));
+      const bm = new Map((b || []).filter(r => r && r.id != null).map(r => [String(r.id), r]));
+      for (const [k, r] of bm) { const p = am.get(k); if (!p || (p !== r && JSON.stringify(p) !== JSON.stringify(r))) ids.add(idOf(r)); }
+      for (const [k, r] of am) if (!bm.has(k)) ids.add(idOf(r));
+    };
+    if (prev.repairRequests !== next.repairRequests) diff(prev.repairRequests, next.repairRequests, r => String(r.id));
+    if (prev.repairHistory !== next.repairHistory) diff(prev.repairHistory, next.repairHistory, h => String(h.requestId || ''));
+    ids.delete('');
+    return ids;
+  }
+
   const isDemo = (key, r) =>
     (key === 'repairRequests' && /^RR-10\d{2}$/.test(String(r && r.id || ''))) ||
     (key === 'pmPlans'        && /^PM-20\d{2}$/.test(String(r && r.id || '')));
@@ -459,6 +523,11 @@
         }
         for (const [id, r] of pm) if (!nm.has(id)) { setQ(c, id, 'remove', sheetOf(c, r)); n++; }
       }
+      for (const id of viewIds(prev, next)) {
+        const exists = (next.repairRequests || []).some(r => r && String(r.id) === id);
+        if (exists) { if (!isDemo('repairRequests', { id })) { setQ(VIEW, id, 'upsert', VIEW.sheet); n++; } }
+        else { setQ(VIEW, id, 'remove', VIEW.sheet); n++; }
+      }
       if (prev.settings !== next.settings && JSON.stringify(prev.settings) !== JSON.stringify(next.settings)) {
         setQ(SETTINGS, 'main', 'upsert'); n++;
       }
@@ -493,19 +562,20 @@
           for (const e of list) {
             if (e.op === 'remove') { rms.push(e); continue; }
             const rec = e.key === 'settings' ? db.settings
+              : e.key === VIEW.key ? buildViewRow(db, e.id)
               : (db[e.key] || []).find(r => r && String(r.id) === e.id);
-            if (rec) ups.push({ e, row: toRow(rec, e.id) });
+            if (rec) ups.push({ e, row: e.key === VIEW.key ? rec : toRow(rec, e.id) });
             else if (q[sheet + '|' + e.id] && q[sheet + '|' + e.id].v === e.v) delete q[sheet + '|' + e.id];
           }
           for (let i = 0; i < ups.length; i += BATCH) {
             const chunk = ups.slice(i, i + BATCH);
-            const r = await window.Api.upsertMany(sheet, 'id', chunk.map(x => x.row));
+            const r = await window.Api.upsertMany(sheet, sheet === VIEW.sheet ? VIEW.keyField : 'id', chunk.map(x => x.row));
             if (r && r.ok) chunk.forEach(x => { const cur = q[sheet + '|' + x.e.id]; if (cur && cur.v === x.e.v) delete q[sheet + '|' + x.e.id]; });
             else { failed = true; state.lastError = (r && r.error) || 'ส่งข้อมูลไม่สำเร็จ'; break; }
           }
           for (let i = 0; i < rms.length && !failed; i += 200) {
             const chunk = rms.slice(i, i + 200);
-            const r = await window.Api.removeMany(sheet, 'id', chunk.map(x => x.id));
+            const r = await window.Api.removeMany(sheet, sheet === VIEW.sheet ? VIEW.keyField : 'id', chunk.map(x => x.id));
             if (r && r.ok) chunk.forEach(x => { const cur = q[sheet + '|' + x.id]; if (cur && cur.v === x.v) delete q[sheet + '|' + x.id]; });
             else { failed = true; state.lastError = (r && r.error) || 'ลบข้อมูลไม่สำเร็จ'; }
           }
@@ -536,6 +606,14 @@
             if (!(r && r.ok)) return { ok: false, error: (r && r.error) || 'อัปโหลดไม่สำเร็จ (' + sheet + ')' };
             done += chunk.length; tick();
           }
+        }
+      }
+      {
+        const reqs = (db.repairRequests || []).filter(r => r && r.id != null && (opts.includeDemo || !isDemo('repairRequests', r))).slice().reverse();
+        for (let i = 0; i < reqs.length; i += BATCH) {
+          const rows = reqs.slice(i, i + BATCH).map(r => buildViewRow(db, r.id)).filter(Boolean);
+          const r = await window.Api.upsertMany(VIEW.sheet, VIEW.keyField, rows);
+          if (!(r && r.ok)) return { ok: false, error: (r && r.error) || 'อัปโหลดไม่สำเร็จ (' + VIEW.sheet + ')' };
         }
       }
       // The settings row is written last: it marks the sheet as initialised.
@@ -596,6 +674,13 @@
       }
       const sRow = (data.Settings || []).find(x => String(x.id) === 'main');
       if (sRow && !(q['Settings|main'])) { const { id: _id, ...sv } = fromRow(sRow); next.settings = { ...(db.settings || {}), ...sv }; }
+      try {
+        const flag = cfgKey() + '|view1';
+        if (!opts.union && localStorage.getItem('mifs.viewbf') !== flag) {
+          for (const r of next.repairRequests || []) if (r && r.id != null && !isDemo('repairRequests', r)) setQ(VIEW, r.id, 'upsert', VIEW.sheet);
+          localStorage.setItem('mifs.viewbf', flag);
+        }
+      } catch (e) {}
       if (!opts.union && !adopted) { try { localStorage.setItem(ADOPT_KEY, cfgKey()); } catch (e) {} }
       persist(); emit();
       if (Object.keys(q).length) schedule(500);
