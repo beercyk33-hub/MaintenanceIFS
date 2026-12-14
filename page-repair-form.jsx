@@ -2,6 +2,27 @@
 // Page 1 is the form itself (fixed A4); photos, if any, go on the following page(s).
 // Printable: html2canvas + jsPDF rasterise the sheet into an A4 PDF.
 
+// <img> for the printable sheet. Google Drive's drive.google.com URLs send no CORS headers, which breaks
+// both display (crossOrigin) and the html2canvas PDF export, so try the lh3.googleusercontent.com form first.
+function sheetImgCandidates(p) {
+  const list = [];
+  const m = String(p.url || '').match(/(?:[?&]id=|\/file\/d\/|googleusercontent\.com\/d\/)([a-zA-Z0-9_-]{15,})/);
+  if (m) {
+    list.push('https://lh3.googleusercontent.com/d/' + m[1] + '=w1600');
+    list.push('https://lh3.googleusercontent.com/d/' + m[1]);
+  }
+  if (p.dataUrl) list.push(p.dataUrl);
+  if (p.url && !m) list.push(p.url);
+  return list;
+}
+function SheetImg({ photo, style }) {
+  const cands = React.useMemo(() => sheetImgCandidates(photo), [photo.url, photo.dataUrl]);
+  const [i, setI] = React.useState(0);
+  if (i >= cands.length) return null;
+  return <img src={cands[i]} alt={photo.name || ''} crossOrigin="anonymous"
+              onError={() => setI(n => n + 1)} style={style} />;
+}
+
 function RepairFormSheet({ request, history, onClose }) {
   const sheetRef = React.useRef(null);
   const [downloading, setDownloading] = React.useState(false);
@@ -108,8 +129,7 @@ function RepairFormSheet({ request, history, onClose }) {
           const ph = photos[i];
           return (
             <div key={i} style={{ border: '1px solid #999', height: 92, background: '#fafafa', overflow: 'hidden' }}>
-              {ph && <img src={(window.photoSrc ? window.photoSrc(ph) : (ph.url || ph.dataUrl))} alt={ph.name} crossOrigin="anonymous"
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+              {ph && <SheetImg photo={ph} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
             </div>
           );
         })}
@@ -121,8 +141,7 @@ function RepairFormSheet({ request, history, onClose }) {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
       {photos.map(p => (
         <div key={p.id} style={{ border: '1px solid #999', height: 150, background: '#fafafa' }}>
-          <img src={(window.photoSrc ? window.photoSrc(p) : (p.url || p.dataUrl))} alt={p.name} crossOrigin="anonymous"
-               style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          <SheetImg photo={p} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
         </div>
       ))}
     </div>
