@@ -379,6 +379,7 @@
     const row = {
       'เลขที่ใบงาน': String(req.id),
       'วันที่แจ้ง': req.date || '', 'เวลา': req.time || '',
+      'ประเภทงาน': ({ machine: 'เครื่องจักร', equipment: 'อุปกรณ์', area: 'พื้นที่', other: 'อื่นๆ' })[req.targetType || 'machine'] || '',
       'พื้นที่': req.area || '', 'รหัสเครื่อง': req.machineId || '', 'ชื่อเครื่อง': req.machineName || '',
       'ผู้แจ้ง': req.reporter || '', 'อาการ/ปัญหา': req.symptom || '',
       'ความเร่งด่วน': req.urgency || '', 'สถานะ': req.status || '',
