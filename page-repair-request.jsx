@@ -14,6 +14,14 @@ function PageRepairRequest({ db, setDb, nav }) {
     status: 'รออนุมัติ',
     assignee: '',
     note: '',
+    department: '',
+    impacts: [],
+    impactOther: '',
+    cause: '',
+    repairMethods: [],
+    repairOutside: '',
+    lockout: '',
+    repairOther: '',
     photos: [],
     approvals: window.emptyApprovals ? window.emptyApprovals() : undefined,
   });
@@ -40,6 +48,17 @@ function PageRepairRequest({ db, setDb, nav }) {
   const areaMachines = React.useMemo(
     () => db.machines.filter(m => m.area === form.area).sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true })),
     [db.machines, form.area]
+  );
+
+  const toggle = (k, v) => setForm(f => {
+    const cur = Array.isArray(f[k]) ? f[k] : [];
+    return { ...f, [k]: cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v] };
+  });
+  const CheckItem = ({ field, value, label }) => (
+    <label className="flex items-center gap-2" style={{ cursor: 'pointer', fontSize: '0.9rem' }}>
+      <input type="checkbox" checked={(form[field] || []).includes(value)} onChange={() => toggle(field, value)} />
+      <span>{label || value}</span>
+    </label>
   );
 
   const pickTarget = (t) => setForm(f => ({ ...f, targetType: t, machineId: '', machineName: '' }));
@@ -186,6 +205,9 @@ function PageRepairRequest({ db, setDb, nav }) {
           <Field label="ผู้แจ้งซ่อม" required>
             <input className="input" value={form.reporter} onChange={e => set('reporter', e.target.value)} placeholder="ชื่อ-สกุล" required />
           </Field>
+          <Field label="หน่วยงาน/แผนกผู้แจ้ง">
+            <input className="input" value={form.department} onChange={e => set('department', e.target.value)} placeholder="เช่น ผลิต PRP" />
+          </Field>
 
           <div style={{ gridColumn: '1/-1' }}>
             <Field label="อาการเสีย" required>
@@ -193,6 +215,51 @@ function PageRepairRequest({ db, setDb, nav }) {
                         placeholder="อธิบายอาการ/สิ่งที่พบ..." required />
             </Field>
           </div>
+
+          <div style={{ gridColumn: '1/-1' }}>
+            <Field label="ต้นเหตุ/สาเหตุของอาการเสีย (ถ้าทราบ)">
+              <textarea className="textarea" value={form.cause} onChange={e => set('cause', e.target.value)}
+                        placeholder="สาเหตุที่คาดว่าทำให้เกิดอาการเสีย..." />
+            </Field>
+          </div>
+
+          <div style={{ gridColumn: '1/-1' }}>
+            <Field label="ผลกระทบ">
+              <div className="flex flex-wrap gap-x-6 gap-y-2 items-center">
+                {['Safety', 'Quality', 'Minor Stop', 'Breakdown'].map(v => <CheckItem key={v} field="impacts" value={v} />)}
+                <CheckItem field="impacts" value="อื่นๆ" />
+                {(form.impacts || []).includes('อื่นๆ') && (
+                  <input className="input" style={{ maxWidth: 220 }} value={form.impactOther}
+                         onChange={e => set('impactOther', e.target.value)} placeholder="ระบุผลกระทบอื่นๆ" />
+                )}
+              </div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', marginTop: 4 }}>
+                1.Minor flow · 2.Lack of basic condition · 3.Hard of reach · 4.Sources of contaminate · 5.Unnecessary item
+              </div>
+            </Field>
+          </div>
+
+          <div style={{ gridColumn: '1/-1' }}>
+            <Field label="รายละเอียดการซ่อม (แนวทางที่เสนอ)">
+              <div className="flex flex-wrap gap-x-6 gap-y-2 items-center">
+                {['ในพื้นที่', 'Workshop', 'ส่งภายนอก', 'เปลี่ยน Part', 'ปรับแต่ง', 'Modify'].map(v => <CheckItem key={v} field="repairMethods" value={v} />)}
+                {(form.repairMethods || []).includes('ส่งภายนอก') && (
+                  <input className="input" style={{ maxWidth: 220 }} value={form.repairOutside}
+                         onChange={e => set('repairOutside', e.target.value)} placeholder="ส่งซ่อมที่ไหน" />
+                )}
+              </div>
+            </Field>
+          </div>
+          <Field label="LOCKOUT-TAGOUT">
+            <select className="select" value={form.lockout} onChange={e => set('lockout', e.target.value)}>
+              <option value="">— ยังไม่ระบุ —</option>
+              <option>จำเป็น</option>
+              <option>ไม่จำเป็น</option>
+            </select>
+          </Field>
+          <Field label="รายละเอียดอื่นๆ ของการซ่อม">
+            <input className="input" value={form.repairOther} onChange={e => set('repairOther', e.target.value)} />
+          </Field>
 
           <Field label="ระดับความเร่งด่วน">
             <select className="select" value={form.urgency} onChange={e => set('urgency', e.target.value)}>
