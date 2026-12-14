@@ -19,7 +19,7 @@ const useDB = () => React.useContext(DBContext);
 const NAV = [
   { key: 'dashboard',    label: 'Dashboard',          icon: 'dashboard' },
   { key: 'machines',     label: 'รายการเครื่องจักร', icon: 'machine'   },
-  { key: 'repair-new',   label: 'แจ้งซ่อมใหม่',       icon: 'wrench'    },
+  { key: 'repair-new',   label: 'เขียนใบแจ้งซ่อม',    icon: 'wrench'    },
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
   { key: 'repair-rec',   label: 'บันทึกการซ่อม',     icon: 'edit'      },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar'  },
@@ -72,7 +72,7 @@ const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarColla
           <Icon name="download" size={15} /> โหลดข้อมูล
         </button>
         <button className="btn btn-sm btn-primary" onClick={() => onNav('repair-new')}>
-          <Icon name="plus" size={15} /> แจ้งซ่อมใหม่
+          <Icon name="plus" size={15} /> เขียนใบแจ้งซ่อม
         </button>
         <button className="btn btn-sm" onClick={() => onNav('pm')}>
           <Icon name="calendar" size={15} /> บันทึก PM
