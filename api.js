@@ -1,12 +1,12 @@
 // Google Apps Script connector
 // SHEET_ID provided by user; calls go through Apps Script Web App URL.
 (function () {
-  const DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxx1nMEpFZ65wcmdEhMGoplDEiw-QQ5hPoBapIC-CBxFtUDitkLS61t3P658wW_wramRw/exec';
-  const DEFAULT_SHEET_ID = '1A5br7pAUksgVuoKWLB4TyKS3kRHZ8iZ8FrFGmy7FAcE';
+  const DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzsna97LcJIVdjBn7OOPoRQUON4PclEZWF8M9rq1UyZ02FIVDqx2JntHHh5kJUXsR5_lQ/exec';
+  const DEFAULT_SHEET_ID = '1fA1Zi81Pf1o8RNZxPxojbqIwv1Yq6L_FcEg07sIcJFE';
 
   // Bump CFG_VER when DEFAULT_ENDPOINT / DEFAULT_SHEET_ID change so every browser
   // drops its old per-browser override and switches to the new defaults.
-  const CFG_VER = '1';
+  const CFG_VER = '2';
   try {
     if (localStorage.getItem('mifs.cfgver') !== CFG_VER) {
       if (localStorage.getItem('mifs.cfgver') !== null) {
