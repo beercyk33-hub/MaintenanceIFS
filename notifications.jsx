@@ -46,11 +46,11 @@
         });
         continue;
       }
-      if (p.s !== c.s) ev.push({ type: 'status', reqId: id, title: id + ' เปลี่ยนสถานะ', text: (p.s || '-') + ' → ' + (c.s || '-') });
+      if (p.s !== c.s) ev.push({ type: 'status', reqId: id, st: c.s, title: id + ' เปลี่ยนสถานะ', text: (p.s || '-') + ' → ' + (c.s || '-') });
       if (c.a && p.a !== c.a) ev.push({ type: 'assign', reqId: id, title: id + ' มอบหมายงาน', text: 'ผู้รับผิดชอบ: ' + c.a });
       for (const k of Object.keys(APPR)) {
         if (p.ap[k] !== c.ap[k] && (c.ap[k] === 'approved' || c.ap[k] === 'rejected')) {
-          ev.push({ type: c.ap[k] === 'approved' ? 'approve' : 'reject', reqId: id,
+          ev.push({ type: c.ap[k] === 'approved' ? 'approve' : 'reject', reqId: id, k,
             title: id + ' · ' + APPR[k] + (c.ap[k] === 'approved' ? ' อนุมัติแล้ว' : ' ไม่อนุมัติ'), text: [r.machineId, r.machineName].filter(Boolean).join(' ') });
         }
       }
@@ -99,7 +99,16 @@
       push(diff(prev, cur, db));
     },
     // Change made on this device: remember it, do not notify.
-    silent(db) { if (load(SNAP_KEY, null)) save(SNAP_KEY, snapshotOf(db)); },   // no baseline yet → the first sheet pull sets it
+    // The changes are also handed to Push so people with the page closed get a phone/PC notification.
+    silent(db) {
+      const prev = load(SNAP_KEY, null);                       // no baseline yet → the first sheet pull sets it
+      if (!prev) return;
+      const cur = snapshotOf(db);
+      save(SNAP_KEY, cur);
+      if (window.Push) { try { const ev = diff(prev, cur, db); if (ev.length) window.Push.queue(ev); } catch (e) {} }
+    },
+    // Same as silent() but for data that is NOT an own change (union merge): remember only.
+    quiet(db) { if (load(SNAP_KEY, null)) save(SNAP_KEY, snapshotOf(db)); },
 
     // Registrations waiting for approval (shown to administrators only).
     onUsers(oldUsers, newUsers) {
@@ -133,6 +142,19 @@
     const [, tick] = React.useState(0);
     const box = React.useRef(null);
 
+    const [ps, setPs] = React.useState('off');
+    const [pbusy, setPbusy] = React.useState(false);
+    const refreshPs = () => { if (window.Push) window.Push.state().then(setPs); };
+    React.useEffect(() => { refreshPs(); if (window.Push) window.Push.sync(); }, [open]);
+    React.useEffect(() => { const f = () => onNav && onNav('repair-track'); window.addEventListener('mifs:open-track', f); return () => window.removeEventListener('mifs:open-track', f); }, []);
+    const togglePush = async () => {
+      if (!window.Push || pbusy) return;
+      setPbusy(true);
+      try {
+        if (ps === 'on') await window.Push.disable(); else await window.Push.enable();
+      } catch (e) { window.Swal && window.Swal.fire({ icon: 'warning', title: 'เปิดแจ้งเตือนไม่สำเร็จ', text: String(e.message || e) }); }
+      setPbusy(false); refreshPs();
+    };
     React.useEffect(() => Notify.subscribe(l => setItems([...l])), []);
     React.useEffect(() => { const t = setInterval(() => tick(n => n + 1), 60000); return () => clearInterval(t); }, []);
     React.useEffect(() => {
@@ -163,6 +185,16 @@
               <button className="btn btn-ghost btn-sm" onClick={() => Notify.markAllRead()} disabled={!n}>อ่านทั้งหมด</button>
               <button className="btn btn-ghost btn-sm" onClick={() => Notify.clear()} disabled={!items.length}>ล้าง</button>
             </div>
+            {ps !== 'unsupported' && (
+              <div style={{ padding: '9px 14px', borderBottom: '1px solid var(--line)', fontSize: '0.8rem', color: 'var(--ink-dim)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                {ps === 'ios-install' && <span style={{ flex: 1 }}>บน iPhone/iPad: กดแชร์ → "เพิ่มลงในหน้าจอโฮม" แล้วเปิดจากไอคอนนั้น จึงจะเปิดแจ้งเตือนได้</span>}
+                {ps === 'blocked' && <span style={{ flex: 1 }}>เบราว์เซอร์บล็อกการแจ้งเตือนไว้ — เปิดสิทธิ์ที่ไอคอนกุญแจข้างช่อง URL</span>}
+                {(ps === 'on' || ps === 'off') && <>
+                  <span style={{ flex: 1 }}>{ps === 'on' ? '🔔 เครื่องนี้รับแจ้งเตือนแม้ปิดเว็บ' : 'รับแจ้งเตือนแม้ปิดเว็บ'}</span>
+                  <button className="btn btn-sm btn-ghost" onClick={togglePush} disabled={pbusy}>{pbusy ? '…' : ps === 'on' ? 'ปิด' : 'เปิด'}</button>
+                </>}
+              </div>
+            )}
             {items.length === 0 && (
               <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--ink-faint)', fontSize: '0.9rem' }}>ยังไม่มีการแจ้งเตือน</div>
             )}
