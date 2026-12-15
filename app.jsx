@@ -64,6 +64,7 @@ const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarColla
         </div>
       </div>
       <div className="flex items-center gap-2 flex-wrap">
+        {window.NotificationBell && <window.NotificationBell onNav={onNav} />}
         {window.UserChip && <window.UserChip user={currentUser} onClick={onUserClick} />}
         <button className="btn btn-ghost btn-sm" onClick={onTest}>
           <Icon name="link" size={15} /> ทดสอบเชื่อมต่อ
@@ -206,6 +207,7 @@ function App() {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       window.DB.save(next);
       if (window.Cloud && next !== prev) window.Cloud.track(prev, next);
+      if (window.Notify && next !== prev) window.Notify.silent(next);     // own change: remember, don't notify
       return next;
     });
   };
@@ -241,6 +243,7 @@ function App() {
     if (JSON.stringify(next) === JSON.stringify(prev)) return prev;
     window.DB.save(next);
     window.Cloud.latest = next;
+    if (window.Notify) window.Notify[opts && opts.union ? 'silent' : 'process'](next);   // someone else's change → notify
     return next;
   });
 
@@ -302,7 +305,7 @@ function App() {
       if (r.data) applyCloud(r.data);
       if (window.syncUsersFromCloud) {
         const us = await window.syncUsersFromCloud(window.DB.load().users || []);
-        if (us) applyUsers(us);
+        if (us) { if (window.Notify) window.Notify.onUsers(window.DB.load().users || [], us); applyUsers(us); }
       }
       lastVer.current = ver;
       window.Cloud.flush();
