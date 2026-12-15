@@ -1,0 +1,192 @@
+// In-app notifications: new repair requests, status changes, approvals, repair records.
+//
+// Works on *state differences*: a compact snapshot of the repair data is kept in
+// localStorage. Whenever data arrives from the Google Sheet (another person's change)
+// it is compared with the snapshot and every difference becomes a notification, so
+// changes made while this device was closed are reported at the next start too.
+// Changes made on this device are folded into the snapshot silently (you know what you did).
+(function () {
+  const LIST_KEY = 'mifs.notify.v1';
+  const SNAP_KEY = 'mifs.notify.snap.v1';
+  const MAX = 60;
+  const APPR = { deptManager: 'ผู้จัดการแผนก', qaRisk: 'QA', safety: 'Safety', coo: 'COO' };
+
+  const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+  let list = load(LIST_KEY, []);
+  const subs = new Set();
+  const baseTitle = document.title;
+
+  const unread = () => list.filter(n => !n.read).length;
+  const updateTitle = () => { const n = unread(); document.title = (n ? '(' + n + ') ' : '') + baseTitle; };
+  const emit = () => { save(LIST_KEY, list); subs.forEach(f => { try { f(list); } catch (e) {} }); updateTitle(); };
+
+  function snapshotOf(db) {
+    const reqs = {};
+    for (const r of (db && db.repairRequests) || []) {
+      if (!r || r.id == null) continue;
+      const ap = {};
+      for (const k of Object.keys(APPR)) ap[k] = (r.approvals && r.approvals[k] && r.approvals[k].status) || '';
+      reqs[r.id] = { s: r.status || '', a: r.assignee || '', ap };
+    }
+    const hist = ((db && db.repairHistory) || []).filter(h => h && h.id != null).map(h => String(h.id));
+    return { reqs, hist };
+  }
+
+  function diff(prev, cur, db) {
+    const ev = [];
+    const reqById = new Map(((db && db.repairRequests) || []).filter(r => r && r.id != null).map(r => [String(r.id), r]));
+    for (const id of Object.keys(cur.reqs)) {
+      const c = cur.reqs[id], p = prev.reqs[id], r = reqById.get(String(id)) || {};
+      if (!p) {
+        ev.push({
+          type: 'new', reqId: id, title: 'ใบแจ้งซ่อมใหม่ ' + id,
+          text: [r.machineId, r.machineName].filter(Boolean).join(' ') + (r.symptom ? ' · ' + r.symptom : '') + (r.urgency ? ' (' + r.urgency + ')' : ''),
+        });
+        continue;
+      }
+      if (p.s !== c.s) ev.push({ type: 'status', reqId: id, title: id + ' เปลี่ยนสถานะ', text: (p.s || '-') + ' → ' + (c.s || '-') });
+      if (c.a && p.a !== c.a) ev.push({ type: 'assign', reqId: id, title: id + ' มอบหมายงาน', text: 'ผู้รับผิดชอบ: ' + c.a });
+      for (const k of Object.keys(APPR)) {
+        if (p.ap[k] !== c.ap[k] && (c.ap[k] === 'approved' || c.ap[k] === 'rejected')) {
+          ev.push({ type: c.ap[k] === 'approved' ? 'approve' : 'reject', reqId: id,
+            title: id + ' · ' + APPR[k] + (c.ap[k] === 'approved' ? ' อนุมัติแล้ว' : ' ไม่อนุมัติ'), text: [r.machineId, r.machineName].filter(Boolean).join(' ') });
+        }
+      }
+    }
+    const seen = new Set(prev.hist);
+    for (const h of (db.repairHistory || [])) {
+      if (!h || h.id == null || seen.has(String(h.id))) continue;
+      ev.push({ type: 'record', reqId: h.requestId, title: 'บันทึกการซ่อม ' + (h.requestId || ''), text: [h.technician && ('ช่าง: ' + h.technician), h.afterStatus].filter(Boolean).join(' · ') });
+    }
+    return ev;
+  }
+
+  function push(events) {
+    if (!events.length) return;
+    const now = Date.now();
+    const items = events.map((e, i) => ({ id: now + '-' + i + '-' + Math.random().toString(36).slice(2, 6), ts: now, read: false, ...e }));
+    list = [...items, ...list].slice(0, MAX);
+    emit();
+    popup(items);
+  }
+
+  function popup(items) {
+    try {
+      const S = window.Swal;
+      if (!S || (S.isVisible && S.isVisible())) return;       // never replace a dialog the user is working in
+      const one = items.length === 1;
+      S.fire({
+        toast: true, position: 'top-end', icon: 'info', showConfirmButton: false, timer: 6000, timerProgressBar: true,
+        title: one ? items[0].title : 'มีการแจ้งเตือนใหม่ ' + items.length + ' รายการ',
+        text: one ? items[0].text : items.slice(0, 2).map(x => x.title).join(' · ') + (items.length > 2 ? ' …' : ''),
+      });
+    } catch (e) {}
+  }
+
+  const Notify = {
+    list: () => list,
+    unread,
+    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+
+    // Data arrived from the sheet: report what differs from what this device last knew.
+    process(db) {
+      const cur = snapshotOf(db);
+      const prev = load(SNAP_KEY, null);
+      save(SNAP_KEY, cur);
+      if (!prev) return;                                       // first run on this device: just remember
+      push(diff(prev, cur, db));
+    },
+    // Change made on this device: remember it, do not notify.
+    silent(db) { if (load(SNAP_KEY, null)) save(SNAP_KEY, snapshotOf(db)); },   // no baseline yet → the first sheet pull sets it
+
+    // Registrations waiting for approval (shown to administrators only).
+    onUsers(oldUsers, newUsers) {
+      const me = window.__currentUser;
+      if (!me || me.role !== 'Admin') return;
+      const known = new Set((oldUsers || []).map(u => String(u.username)));
+      const fresh = (newUsers || []).filter(u => u && u.status === 'pending' && !known.has(String(u.username)));
+      push(fresh.map(u => ({ type: 'user', reqId: null, title: 'ผู้สมัครใช้งานใหม่', text: (u.name || u.username) + ' · รออนุมัติ' })));
+    },
+
+    markRead(id) { const n = list.find(x => x.id === id); if (n && !n.read) { n.read = true; emit(); } },
+    markAllRead() { if (list.some(n => !n.read)) { list = list.map(n => ({ ...n, read: true })); emit(); } },
+    clear() { list = []; emit(); },
+  };
+  window.Notify = Notify;
+  updateTitle();
+
+  // ---------------------------------------------------------------- UI
+  const ago = (ts) => {
+    const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 45) return 'เมื่อสักครู่';
+    if (s < 3600) return Math.round(s / 60) + ' นาทีที่แล้ว';
+    if (s < 86400) return Math.round(s / 3600) + ' ชั่วโมงที่แล้ว';
+    return new Date(ts).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  };
+  const ICON = { new: ['plus', '#38e0ff'], status: ['history', '#ffd580'], assign: ['user', '#8ad6ff'], approve: ['check', '#34e3a5'], reject: ['close', '#ff7a8a'], record: ['wrench', '#c7a6ff'], user: ['user', '#ffd580'] };
+
+  function NotificationBell({ onNav }) {
+    const [items, setItems] = React.useState(() => Notify.list());
+    const [open, setOpen] = React.useState(false);
+    const [, tick] = React.useState(0);
+    const box = React.useRef(null);
+
+    React.useEffect(() => Notify.subscribe(l => setItems([...l])), []);
+    React.useEffect(() => { const t = setInterval(() => tick(n => n + 1), 60000); return () => clearInterval(t); }, []);
+    React.useEffect(() => {
+      if (!open) return;
+      const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+      document.addEventListener('mousedown', away);
+      return () => document.removeEventListener('mousedown', away);
+    }, [open]);
+
+    const n = items.filter(x => !x.read).length;
+    const go = (it) => { Notify.markRead(it.id); setOpen(false); if (onNav) onNav(it.type === 'user' ? 'admin' : 'repair-track'); };
+    const I = window.Icon || (() => null);
+
+    return (
+      <div ref={box} style={{ position: 'relative' }}>
+        <button className="btn btn-ghost btn-sm" onClick={() => setOpen(o => !o)} aria-label="การแจ้งเตือน" title="การแจ้งเตือน" style={{ position: 'relative' }}>
+          <I name="bell" size={17} />
+          {n > 0 && (
+            <span style={{ position: 'absolute', top: -6, right: -6, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: '#ff4d6a', color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '18px', textAlign: 'center' }}>
+              {n > 99 ? '99+' : n}
+            </span>
+          )}
+        </button>
+        {open && (
+          <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', width: 'min(92vw, 390px)', maxHeight: '70vh', overflow: 'auto', zIndex: 90, borderRadius: 16, background: 'rgba(10,20,50,0.98)', border: '1px solid var(--line)', boxShadow: '0 20px 50px -15px rgba(0,0,0,0.7)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--line)', position: 'sticky', top: 0, background: 'rgba(10,20,50,0.98)' }}>
+              <b style={{ flex: 1 }}>การแจ้งเตือน{n > 0 ? ' (' + n + ' ใหม่)' : ''}</b>
+              <button className="btn btn-ghost btn-sm" onClick={() => Notify.markAllRead()} disabled={!n}>อ่านทั้งหมด</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => Notify.clear()} disabled={!items.length}>ล้าง</button>
+            </div>
+            {items.length === 0 && (
+              <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--ink-faint)', fontSize: '0.9rem' }}>ยังไม่มีการแจ้งเตือน</div>
+            )}
+            {items.map(it => {
+              const [ic, col] = ICON[it.type] || ICON.status;
+              return (
+                <div key={it.id} onClick={() => go(it)}
+                     style={{ display: 'flex', gap: 10, padding: '10px 14px', cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)', background: it.read ? 'transparent' : 'rgba(56,224,255,0.07)' }}>
+                  <span style={{ flex: 'none', width: 30, height: 30, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.06)', color: col }}>
+                    <I name={ic} size={15} />
+                  </span>
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <span style={{ display: 'block', fontWeight: it.read ? 500 : 700, fontSize: '0.88rem' }}>{it.title}</span>
+                    {it.text && <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ink-dim)', overflowWrap: 'anywhere' }}>{it.text}</span>}
+                    <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--ink-faint)', marginTop: 2 }}>{ago(it.ts)}</span>
+                  </span>
+                  {!it.read && <span style={{ flex: 'none', width: 8, height: 8, borderRadius: 4, background: '#38e0ff', marginTop: 6 }} />}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+  window.NotificationBell = NotificationBell;
+})();
