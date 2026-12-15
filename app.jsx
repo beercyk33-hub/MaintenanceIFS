@@ -240,10 +240,11 @@ function App() {
   // Merge sheet data into the local db without re-queuing it for upload.
   const applyCloud = (data, opts) => setDb(prev => {
     const next = window.Cloud.merge(prev, data, opts);
+    // someone else's change → notify (also runs when nothing changed, to set the baseline on first start)
+    if (window.Notify) window.Notify[opts && opts.union ? 'silent' : 'process'](next);
     if (JSON.stringify(next) === JSON.stringify(prev)) return prev;
     window.DB.save(next);
     window.Cloud.latest = next;
-    if (window.Notify) window.Notify[opts && opts.union ? 'silent' : 'process'](next);   // someone else's change → notify
     return next;
   });
 
