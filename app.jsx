@@ -241,7 +241,7 @@ function App() {
   const applyCloud = (data, opts) => setDb(prev => {
     const next = window.Cloud.merge(prev, data, opts);
     // someone else's change → notify (also runs when nothing changed, to set the baseline on first start)
-    if (window.Notify) window.Notify[opts && opts.union ? 'silent' : 'process'](next);
+    if (window.Notify) window.Notify[opts && opts.union ? 'quiet' : 'process'](next);
     if (JSON.stringify(next) === JSON.stringify(prev)) return prev;
     window.DB.save(next);
     window.Cloud.latest = next;
