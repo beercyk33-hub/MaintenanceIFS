@@ -58,11 +58,27 @@ const Modal = ({ open, onClose, title, children, footer, size = 'lg' }) => {
       document.body.style.overflow = '';
     };
   }, [open, onClose]);
+  // On phones, start the dialog right under the header toolbar (instead of vertically centred),
+  // so more of it is visible without scrolling.
+  const [top, setTop] = useState(null);
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    let t = null;
+    try {
+      if (window.innerWidth <= 768) {
+        const tb = document.querySelector('.app-toolbar');
+        const bottom = tb ? tb.getBoundingClientRect().bottom : 0;
+        t = Math.max(8, Math.min(Math.round(bottom) + 8, Math.round(window.innerHeight * 0.45)));
+      }
+    } catch (e) {}
+    setTop(t);
+  }, [open]);
   if (!open) return null;
   const maxW = { sm: 420, md: 560, lg: 760, xl: 980 }[size] || 760;
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="glass modal-body" style={{ maxWidth: maxW }}>
+    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}
+         style={top != null ? { alignItems: 'flex-start', paddingTop: top, paddingBottom: 8 } : undefined}>
+      <div className="glass modal-body" style={{ maxWidth: maxW, ...(top != null ? { maxHeight: 'calc(100vh - ' + (top + 8) + 'px)' } : null) }}>
         <div className="flex items-start justify-between mb-5">
           <div className="h2">{title}</div>
           <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="ปิด">
