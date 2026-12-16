@@ -151,6 +151,14 @@
       const f = (e) => { const id = e && e.detail && e.detail.id; if (id) { try { localStorage.setItem('mifs.track.open', id); } catch (x) {} } if (onNav) onNav('repair-track'); window.dispatchEvent(new window.CustomEvent('mifs:show-req')); };
       window.addEventListener('mifs:open-req', f); return () => window.removeEventListener('mifs:open-req', f);
     }, []);
+    // Cold start from a tapped notification: push.js left the request id behind; open it once the app is up.
+    React.useEffect(() => {
+      let id = null; try { id = localStorage.getItem('mifs.track.open'); } catch (x) {}
+      if (!id) return;
+      if (onNav) onNav('repair-track');
+      const ts = [300, 1500, 4000].map(ms => setTimeout(() => window.dispatchEvent(new window.CustomEvent('mifs:show-req')), ms));
+      return () => ts.forEach(clearTimeout);
+    }, []);
     const togglePush = async () => {
       if (!window.Push || pbusy) return;
       setPbusy(true);
