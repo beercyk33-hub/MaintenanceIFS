@@ -1,0 +1,118 @@
+// มอบหมายงานซ่อมให้ช่าง — เฉพาะผู้ดูแลระบบ (Admin)
+// After a repair request is fully approved (status รอรับงาน) the Admin dispatches it to a technician here.
+function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
+  const isAdmin = !!currentUser && currentUser.role === 'Admin';
+  const techs = (db.technicians || []).map(t => t && t.name).filter(Boolean);
+  const [pick, setPick] = React.useState({});
+  const [q, setQ] = React.useState('');
+
+  if (!isAdmin) {
+    return (
+      <Card title="มอบหมายงานช่าง">
+        <Empty icon="shield" title="เฉพาะผู้ดูแลระบบ (Admin)" sub="เมนูนี้ใช้มอบหมายงานซ่อมที่อนุมัติครบแล้วให้ช่าง" />
+        {!currentUser && requestLogin && (
+          <div className="flex justify-center">
+            <button className="btn btn-primary" onClick={() => requestLogin('กรุณาเข้าสู่ระบบเป็นผู้ดูแลระบบ')}>
+              <Icon name="user" size={14} /> เข้าสู่ระบบ
+            </button>
+          </div>
+        )}
+      </Card>
+    );
+  }
+
+  const ACTIVE = ['รอรับงาน', 'กำลังดำเนินการ', 'รออะไหล่'];
+  const approved = (db.repairRequests || []).filter(r => r && ACTIVE.includes(r.status) && window.isFullyApproved(r));
+  const match = (r) => {
+    const k = q.trim().toLowerCase();
+    if (!k) return true;
+    return [r.id, r.machineId, r.machineName, r.symptom, r.reporter, r.area, r.assignee].some(x => String(x || '').toLowerCase().includes(k));
+  };
+  const unassigned = approved.filter(r => !r.assignee && match(r));
+  const assigned = approved.filter(r => r.assignee && match(r));
+  const load = {};
+  approved.forEach(r => { if (r.assignee) load[r.assignee] = (load[r.assignee] || 0) + 1; });
+
+  const assign = (r, name) => {
+    if (!name) { toast('warning', 'กรุณาเลือกช่าง'); return; }
+    setDb(prev => ({
+      ...prev,
+      repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, assignee: name } : x),
+    }));
+    setPick(p => { const n = { ...p }; delete n[r.id]; return n; });
+    toast('success', 'มอบหมาย ' + r.id + ' ให้ ' + name + ' แล้ว');
+  };
+  const openDetail = (r) => {
+    try { localStorage.setItem('mifs.track.open', r.id); } catch (e) {}
+    nav('repair-track');
+  };
+
+  const renderRow = (r, current) => {
+    const chosen = pick[r.id] !== undefined ? pick[r.id] : (current || '');
+    return (
+      <div key={r.id} className="glass-soft rounded-2xl p-4 flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div style={{ minWidth: 0 }}>
+            <div className="font-bold">{r.id} · {r.machineId}</div>
+            <div style={{ color: 'var(--ink-dim)' }}>{r.machineName}</div>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            <StatusTag value={r.urgency} colorMap={URGENCY_COLORS} />
+            <StatusTag value={r.status} />
+          </div>
+        </div>
+        <div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600 }}>อาการเสีย</div>
+          <div>{r.symptom || '-'}</div>
+        </div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
+          พื้นที่ {r.area || '-'} · ผู้แจ้ง {r.reporter || '-'} · แจ้งเมื่อ {fmtDate(r.date)} {r.time || ''}
+        </div>
+        <div className="flex gap-2 flex-wrap items-center">
+          <select className="select" style={{ flex: '1 1 180px', minWidth: 0 }} value={chosen}
+                  onChange={e => setPick(p => ({ ...p, [r.id]: e.target.value }))}>
+            <option value="">— เลือกช่าง —</option>
+            {techs.map(n => <option key={n} value={n}>{n}{load[n] ? ' (' + load[n] + ' งาน)' : ''}</option>)}
+            {current && !techs.includes(current) && <option value={current}>{current}</option>}
+          </select>
+          <button className="btn btn-primary btn-sm" disabled={!chosen || chosen === current} onClick={() => assign(r, chosen)}>
+            <Icon name="check" size={14} /> {current ? 'เปลี่ยนช่าง' : 'มอบหมาย'}
+          </button>
+          <button className="btn btn-ghost btn-sm" onClick={() => openDetail(r)}>
+            <Icon name="eye" size={14} /> รายละเอียด
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card title="มอบหมายงานซ่อมให้ช่าง"
+            action={<input className="input" style={{ maxWidth: 220 }} placeholder="ค้นหา เลขใบงาน/เครื่อง/อาการ" value={q} onChange={e => setQ(e.target.value)} />}>
+        <div style={{ color: 'var(--ink-dim)', fontSize: '0.85rem', marginBottom: 12 }}>
+          งานที่อนุมัติครบแล้ว (ผจก.แผนก → QA → Safety → COO) รอผู้ดูแลระบบจ่ายงานให้ช่างแต่ละคน
+        </div>
+        <div className="flex gap-2 flex-wrap">
+          <span className="tag">รอมอบหมาย {approved.filter(r => !r.assignee).length}</span>
+          <span className="tag">มอบหมายแล้ว {approved.filter(r => r.assignee).length}</span>
+          {techs.map(n => <span key={n} className="tag" style={{ opacity: load[n] ? 1 : 0.6 }}>{n}: {load[n] || 0} งาน</span>)}
+        </div>
+      </Card>
+
+      <Card title={'รอมอบหมาย (' + unassigned.length + ')'}>
+        {unassigned.length === 0
+          ? <Empty icon="check" title="ไม่มีงานรอมอบหมาย" sub="งานที่อนุมัติครบแล้วจะขึ้นที่นี่" />
+          : <div className="flex flex-col gap-3">{unassigned.map(r => renderRow(r, ''))}</div>}
+      </Card>
+
+      <Card title={'มอบหมายแล้ว (' + assigned.length + ')'}>
+        {assigned.length === 0
+          ? <Empty icon="user" title="ยังไม่มีงานที่มอบหมาย" />
+          : <div className="flex flex-col gap-3">{assigned.map(r => renderRow(r, r.assignee))}</div>}
+      </Card>
+    </div>
+  );
+}
+
+window.PageAssign = PageAssign;
