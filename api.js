@@ -56,7 +56,7 @@
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // text/plain avoids preflight
-          body: JSON.stringify({ sheetId: this.sheetId, action, payload }),
+          body: JSON.stringify({ sheetId: this.sheetId, action, payload, actorSub: (() => { try { return localStorage.getItem('mifs.push.sub') || ''; } catch (e) { return ''; } })() }),
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const text = await res.text();
