@@ -25,6 +25,13 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Precompile JSX (faster start on phones)
+        run: |
+          npm install --no-save esbuild
+          for f in *.jsx; do npx esbuild "$f" --target=es2017 --outfile="${f%.jsx}.js" --log-level=warning; done
+          sed -i -E '/babel\.min\.js/d; s#type="text/babel" data-presets="react" src="([A-Za-z0-9_-]+)\.jsx#src="\1.js#' index.html
+          if grep -q 'text/babel' index.html; then echo "babel tag left"; exit 1; fi
+
       - name: Install Netlify CLI
         run: npm install -g netlify-cli@26
 
