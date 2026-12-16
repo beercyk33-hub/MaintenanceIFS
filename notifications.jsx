@@ -147,7 +147,10 @@
     const [pbusy, setPbusy] = React.useState(false);
     const refreshPs = () => { if (window.Push) window.Push.state().then(setPs); };
     React.useEffect(() => { refreshPs(); if (window.Push) window.Push.sync(); }, [open]);
-    React.useEffect(() => { const f = () => onNav && onNav('repair-track'); window.addEventListener('mifs:open-track', f); return () => window.removeEventListener('mifs:open-track', f); }, []);
+    React.useEffect(() => {
+      const f = (e) => { const id = e && e.detail && e.detail.id; if (id) { try { localStorage.setItem('mifs.track.open', id); } catch (x) {} } if (onNav) onNav('repair-track'); window.dispatchEvent(new window.CustomEvent('mifs:show-req')); };
+      window.addEventListener('mifs:open-req', f); return () => window.removeEventListener('mifs:open-req', f);
+    }, []);
     const togglePush = async () => {
       if (!window.Push || pbusy) return;
       setPbusy(true);
@@ -172,7 +175,13 @@
       return { position: 'fixed', top: r.bottom + 8, left: Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)), width: w };
     };
     const n = items.filter(x => !x.read).length;
-    const go = (it) => { Notify.markRead(it.id); setOpen(false); if (onNav) onNav(it.type === 'user' ? 'admin' : 'repair-track'); };
+    const go = (it) => {
+      Notify.markRead(it.id); setOpen(false);
+      if (it.type === 'user') { if (onNav) onNav('admin'); return; }
+      if (it.reqId) { try { localStorage.setItem('mifs.track.open', it.reqId); } catch (x) {} }
+      if (onNav) onNav('repair-track');
+      window.dispatchEvent(new window.CustomEvent('mifs:show-req'));
+    };
     const I = window.Icon || (() => null);
 
     return (
