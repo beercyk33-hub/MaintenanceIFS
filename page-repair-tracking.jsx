@@ -355,6 +355,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
       {approving && window.ApprovalDialog && (
         <window.ApprovalDialog
           request={approving}
+          currentUser={currentUser}
           onClose={() => setApproving(null)}
           onSubmit={onApprovalSubmit}
         />
