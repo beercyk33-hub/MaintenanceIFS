@@ -369,12 +369,12 @@ function RepairDetail({ r, db }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-        <DetailField label="เลขใบงาน" value={r.id} />
-        <DetailField label="วันที่/เวลาแจ้ง" value={fmtDate(r.date) + ' ' + r.time} />
-        <DetailField label="ผู้แจ้งซ่อม" value={r.reporter} />
-        <DetailField label="พื้นที่" value={r.area} />
-        <DetailField label="ความเร่งด่วน" value={<StatusTag value={r.urgency} colorMap={URGENCY_COLORS} />} />
-        <DetailField label="สถานะ" value={<StatusTag value={r.status} />} />
+        <TrackDetailField label="เลขใบงาน" value={r.id} />
+        <TrackDetailField label="วันที่/เวลาแจ้ง" value={fmtDate(r.date) + ' ' + r.time} />
+        <TrackDetailField label="ผู้แจ้งซ่อม" value={r.reporter} />
+        <TrackDetailField label="พื้นที่" value={r.area} />
+        <TrackDetailField label="ความเร่งด่วน" value={<StatusTag value={r.urgency} colorMap={URGENCY_COLORS} />} />
+        <TrackDetailField label="สถานะ" value={<StatusTag value={r.status} />} />
       </div>
       <div className="glass-soft rounded-2xl p-4">
         <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600 }}>เครื่องจักร</div>
@@ -453,7 +453,7 @@ function RepairDetail({ r, db }) {
   );
 }
 
-function DetailField({ label, value }) {
+function TrackDetailField({ label, value }) {
   return (
     <div>
       <div style={{ fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600 }}>{label}</div>
