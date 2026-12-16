@@ -39,6 +39,14 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
     }));
     toast('success', r.id + ' → ' + status);
   };
+  const patch = (r, fields, msg) => {
+    setDb(prev => ({
+      ...prev,
+      repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, ...fields } : x),
+    }));
+    if (msg) toast('success', r.id + ' ' + msg);
+  };
+  const MODES = ['ซ่อมในพื้นที่', 'ส่งออกให้ผู้รับเหมา'];
   const openDetail = (r) => {
     try { localStorage.setItem('mifs.track.open', r.id); } catch (e) {}
     nav('repair-track');
@@ -63,6 +71,28 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
       <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
         พื้นที่ {r.area || '-'} · ผู้แจ้ง {r.reporter || '-'} · แจ้งเมื่อ {fmtDate(r.date)} {r.time || ''}
       </div>
+      {r.status !== 'ซ่อมเสร็จ' && (
+        <div className="flex flex-col gap-2" style={{ borderTop: '1px solid var(--line, rgba(255,255,255,0.1))', paddingTop: 10 }}>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600 }}>ลงสถานะการซ่อม</div>
+          <div className="flex gap-2 flex-wrap">
+            {MODES.map(m => (
+              <button key={m} className={'btn btn-sm ' + (r.workMode === m ? 'btn-primary' : 'btn-ghost')}
+                      onClick={() => patch(r, { workMode: m }, '→ ' + m)}>
+                {m}
+              </button>
+            ))}
+          </div>
+          {r.workMode === 'ส่งออกให้ผู้รับเหมา' && (
+            <input key={r.id + '-c'} className="input" placeholder="ชื่อผู้รับเหมา / บริษัท"
+                   defaultValue={r.contractor || ''}
+                   onBlur={e => { const val = e.target.value.trim(); if (val !== (r.contractor || '')) patch(r, { contractor: val }, 'บันทึกผู้รับเหมาแล้ว'); }} />
+          )}
+          <label style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>วันที่คาดว่าจะแล้วเสร็จ</label>
+          <input key={r.id + '-d'} type="date" className="input" style={{ maxWidth: 220 }}
+                 value={r.eta || ''}
+                 onChange={e => patch(r, { eta: e.target.value }, e.target.value ? 'กำหนดแล้วเสร็จ ' + e.target.value : 'ล้างวันที่คาดว่าจะเสร็จ')} />
+        </div>
+      )}
       <div className="flex gap-2 flex-wrap">
         {r.status === 'รอรับงาน' && (
           <button className="btn btn-primary btn-sm" onClick={() => setStatus(r, 'กำลังดำเนินการ')}>
