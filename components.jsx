@@ -75,7 +75,7 @@ const Modal = ({ open, onClose, title, children, footer, size = 'lg' }) => {
   }, [open]);
   if (!open) return null;
   const maxW = { sm: 420, md: 560, lg: 760, xl: 980 }[size] || 760;
-  return (
+  return ReactDOM.createPortal(
     <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}
          style={top != null ? { alignItems: 'flex-start', paddingTop: top, paddingBottom: 8 } : undefined}>
       <div className="glass modal-body" style={{ maxWidth: maxW, ...(top != null ? { maxHeight: 'calc(100vh - ' + (top + 8) + 'px)' } : null) }}>
@@ -88,7 +88,8 @@ const Modal = ({ open, onClose, title, children, footer, size = 'lg' }) => {
         <div>{children}</div>
         {footer && <div className="mt-6 flex justify-end gap-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
