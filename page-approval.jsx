@@ -259,8 +259,12 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
     }
     const A = form.assess;
     if (decision === 'approved' && roleKey === 'qaRisk') {
-      if (!A.physical.length || !A.chemical.length || !A.personnel.length || !A.found || !A.golden) {
-        toast('warning', 'กรุณาประเมินให้ครบ: กายภาพ เคมี บุคคล เหตุการณ์ที่อาจก่อการปนเปื้อน (พบ/ไม่พบ) และ 10 Golden Rules (จำเป็น/ไม่จำเป็น)');
+      if (!A.golden) {
+        toast('warning', 'กรุณาเลือก จำเป็น / ไม่จำเป็น ก่อน');
+        return;
+      }
+      if (A.golden === 'จำเป็น' && (!A.physical.length || !A.chemical.length || !A.personnel.length || !A.found)) {
+        toast('warning', 'กรุณาประเมินให้ครบ: กายภาพ เคมี บุคคล และเหตุการณ์ที่อาจก่อการปนเปื้อน (พบ/ไม่พบ)');
         return;
       }
     }
@@ -274,7 +278,8 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
     if (roleKey === 'qaRisk') slot.riskLevel = form.riskLevel;
     if (roleKey === 'safety') slot.goldenRules = [...form.goldenRules];
     if (roleKey === 'deptManager') slot.assess = { riskNature: A.riskNature };
-    if (roleKey === 'qaRisk') slot.assess = { physical: A.physical, chemical: A.chemical, chemicalOther: A.chemicalOther.trim(), personnel: A.personnel, found: A.found, detail: A.detail.trim(), fixWhen: A.fixWhen, fixMethod: A.fixMethod.trim(), golden: A.golden };
+    if (roleKey === 'qaRisk' && A.golden === 'ไม่จำเป็น') slot.assess = { golden: A.golden, physical: [], chemical: [], chemicalOther: '', personnel: [], found: '', detail: '', fixWhen: '', fixMethod: '' };
+    else if (roleKey === 'qaRisk') slot.assess = { physical: A.physical, chemical: A.chemical, chemicalOther: A.chemicalOther.trim(), personnel: A.personnel, found: A.found, detail: A.detail.trim(), fixWhen: A.fixWhen, fixMethod: A.fixMethod.trim(), golden: A.golden };
     if (roleKey === 'safety') slot.assess = { found: A.found, detail: A.detail.trim(), fixWhen: A.fixWhen, fixMethod: A.fixMethod.trim() };
     onSubmit(roleKey, slot);
     if (decision === 'approved') {   // move on to the next step in the sequence (useful for admin, who can do every step)
@@ -389,6 +394,17 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
 
         {roleKey === 'qaRisk' && (
           <div className="flex flex-col gap-4">
+            <Field label="ต้องประเมินความเสี่ยง / 10 Golden Rules หรือไม่" required hint="เลือก 'ไม่จำเป็น' = ไม่ต้องกรอกข้อ 2–6 · เลือก 'จำเป็น' = ต้องประเมินให้ครบ">
+              <div className="flex gap-2">
+                {['จำเป็น', 'ไม่จำเป็น'].map(o => (
+                  <button key={o} type="button" className="btn btn-sm" onClick={() => setA('golden', o)}
+                          style={form.assess.golden === o ? { background: o === 'จำเป็น' ? '#b3173f' : '#0a6e2c', color: '#fff', border: 'none' } : {}}>
+                    {form.assess.golden === o ? '☑ ' : '☐ '}{o}
+                  </button>
+                ))}
+              </div>
+            </Field>
+            {form.assess.golden === 'จำเป็น' && (<>
             {[['2. การป้องกันการปนเปื้อนทางด้านกายภาพ', 'physical', PHYSICAL_OPTS],
               ['3. การป้องกันการปนเปื้อนทางด้านเคมี (มีการใช้สารเคมี)', 'chemical', CHEMICAL_OPTS],
               ['4. การป้องกันด้านบุคคล', 'personnel', PERSONNEL_OPTS]].map(([label, k, opts]) => (
@@ -428,16 +444,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
               <input className="input" placeholder="วิธีการแก้ไข" value={form.assess.fixMethod}
                      onChange={e => setA('fixMethod', e.target.value)} />
             </Field>
-            <Field label="10 Golden Rules" required hint="ต้องใช้ 10 Golden Rules กับงานซ่อมนี้หรือไม่">
-              <div className="flex gap-2">
-                {['จำเป็น', 'ไม่จำเป็น'].map(o => (
-                  <button key={o} type="button" className="btn btn-sm" onClick={() => setA('golden', o)}
-                          style={form.assess.golden === o ? { background: o === 'จำเป็น' ? '#b3173f' : '#0a6e2c', color: '#fff', border: 'none' } : {}}>
-                    {form.assess.golden === o ? '☑ ' : '☐ '}{o}
-                  </button>
-                ))}
-              </div>
-            </Field>
+            </>)}
           </div>
         )}
 
