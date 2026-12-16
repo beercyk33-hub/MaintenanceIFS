@@ -111,10 +111,15 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
         <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
           พื้นที่ {r.area || '-'} · ผู้แจ้ง {r.reporter || '-'} · แจ้งเมื่อ {fmtDate(r.date)} {r.time || ''}
         </div>
-        {(r.workMode || r.eta || r.contractor) && (
-          <div className="flex gap-2 flex-wrap">
-            {r.workMode && <span className="tag">{r.workMode}{r.workMode === 'ส่งออกให้ผู้รับเหมา' && r.contractor ? ': ' + r.contractor : ''}</span>}
-            {r.eta && <span className="tag">คาดเสร็จ {fmtDate(r.eta)}</span>}
+        {(r.workStatus || (r.techMethods && r.techMethods.length) || r.eta || r.contractor || r.techDetail) && (
+          <div className="flex flex-col gap-1">
+            <div className="flex gap-2 flex-wrap">
+              {r.workStatus && <span className="tag">{r.workStatus}</span>}
+              {(r.techMethods || []).map(m => <span key={m} className="tag">{m}</span>)}
+              {r.contractor && <span className="tag">ผู้รับเหมา: {r.contractor}</span>}
+              {r.eta && <span className="tag">คาดเสร็จ {fmtDate(r.eta)}</span>}
+            </div>
+            {r.techDetail && <div style={{ fontSize: '0.85rem', color: 'var(--ink-dim)' }}>{r.techDetail}</div>}
           </div>
         )}
         <div className="flex gap-2 flex-wrap items-center">
