@@ -21,6 +21,7 @@ const NAV = [
   { key: 'machines',     label: 'รายการเครื่องจักร', icon: 'machine'   },
   { key: 'repair-new',   label: 'เขียนใบแจ้งซ่อม',    icon: 'wrench'    },
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
+  { key: 'assign',       label: 'มอบหมายงานช่าง',     icon: 'user',     adminOnly: true },
   { key: 'repair-rec',   label: 'บันทึกการซ่อม',     icon: 'edit'      },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar'  },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
@@ -98,7 +99,7 @@ const ConnDot = ({ conn, pending }) => {
   );
 };
 
-const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false }) => (
+const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false, currentUser }) => (
   <>
     {mobileOpen && (
       <div className="lg:hidden fixed inset-0 z-[70]" style={{ background: 'rgba(2,4,15,0.6)' }} onClick={onCloseMobile} />
@@ -106,7 +107,7 @@ const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false })
     <aside className={'glass rounded-3xl p-3 sidebar-mobile ' + (mobileOpen ? 'open' : '')}
            style={{ width: collapsed ? '70px' : '240px', position: 'sticky', top: 16, alignSelf: 'flex-start', transition: 'width 0.25s ease', overflow: 'hidden' }}>
       <nav className="flex flex-col gap-1">
-        {NAV.map(n => (
+        {NAV.filter(n => !n.adminOnly || (currentUser && currentUser.role === 'Admin')).map(n => (
           <div key={n.key}
                className={'nav-link ' + (route === n.key ? 'active' : '')}
                onClick={() => { onNav(n.key); onCloseMobile(); }}
@@ -354,6 +355,7 @@ function App() {
     case 'history':      page = <window.PageMachineHistory {...props} />; break;
     case 'reports':      page = <window.PageReports {...props} />; break;
     case 'iot':          page = <window.PageIoT {...props} />; break;
+    case 'assign':       page = <window.PageAssign {...props} />; break;
     case 'admin':        page = adminUnlocked ? <window.PageAdmin {...props} /> : null; break;
     default: page = <window.PageDashboard {...props} />;
   }
@@ -371,7 +373,7 @@ function App() {
                 onUserClick={() => currentUser ? logout() : requestLogin('')} />
         <div className="mt-2 sm:mt-3 md:mt-4 main-layout" style={{ '--sidebar-w': sidebarWidth }}>
           <div className="sidebar-cell" style={{ minWidth: 0, transition: 'width 0.25s ease' }}>
-            <Sidebar route={route} onNav={setRoute} mobileOpen={false} onCloseMobile={() => {}} collapsed={effectiveCollapsed} />
+            <Sidebar route={route} onNav={setRoute} mobileOpen={false} onCloseMobile={() => {}} collapsed={effectiveCollapsed} currentUser={currentUser} />
           </div>
           <main style={{ minWidth: 0 }} key={route}>
             <div className="fade-in">{page}</div>
