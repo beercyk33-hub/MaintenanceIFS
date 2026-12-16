@@ -375,9 +375,12 @@ function RepairDetail({ r, db }) {
         <TrackDetailField label="พื้นที่" value={r.area} />
         <TrackDetailField label="ความเร่งด่วน" value={<StatusTag value={r.urgency} colorMap={URGENCY_COLORS} />} />
         <TrackDetailField label="สถานะ" value={<StatusTag value={r.status} />} />
+        <TrackDetailField label="ประเภทงาน" value={({ machine: 'เครื่องจักร', equipment: 'อุปกรณ์', area: 'พื้นที่', other: 'อื่นๆ' })[r.targetType || 'machine'] || 'เครื่องจักร'} />
+        <TrackDetailField label="แผนกผู้แจ้ง" value={r.department || '-'} />
+        <TrackDetailField label="ผู้รับผิดชอบงาน" value={r.assignee || 'ยังไม่มอบหมาย'} />
       </div>
       <div className="glass-soft rounded-2xl p-4">
-        <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600 }}>เครื่องจักร</div>
+        <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600 }}>{({ machine: 'เครื่องจักร', equipment: 'อุปกรณ์', area: 'พื้นที่', other: 'อื่นๆ' })[r.targetType || 'machine'] || 'เครื่องจักร'}</div>
         <div className="font-bold text-lg">{r.machineId}</div>
         <div style={{ color: 'var(--ink-dim)' }}>{r.machineName}</div>
       </div>
@@ -391,6 +394,36 @@ function RepairDetail({ r, db }) {
           <div className="glass-soft rounded-xl p-3">{r.note}</div>
         </div>
       )}
+
+      {(() => {
+        const chips = (arr, extra) => (arr || []).map(v => (
+          <span key={v} className="tag" style={{ padding: '0.15rem 0.55rem' }}>{v}{extra && extra[v] ? ': ' + extra[v] : ''}</span>
+        ));
+        const lbl = { fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 };
+        const impacts = r.impacts || [], methods = r.repairMethods || [];
+        const hasAny = impacts.length || r.cause || methods.length || r.repairOther || r.lockout;
+        if (!hasAny) return null;
+        return (
+          <div className="glass-soft rounded-2xl p-4 flex flex-col gap-3">
+            <div className="h3">รายละเอียดการแจ้งซ่อม</div>
+            {impacts.length > 0 && (
+              <div><div style={lbl}>ผลกระทบ</div>
+                <div className="flex gap-2 flex-wrap">{chips(impacts, { 'อื่นๆ': r.impactOther })}</div></div>
+            )}
+            {r.cause && (
+              <div><div style={lbl}>สาเหตุ</div><div>{r.cause}</div></div>
+            )}
+            {(methods.length > 0 || r.repairOther) && (
+              <div><div style={lbl}>วิธีซ่อมที่กำหนด</div>
+                <div className="flex gap-2 flex-wrap">{chips(methods, { 'ส่งภายนอก': r.repairOutside })}</div>
+                {r.repairOther && <div style={{ marginTop: 6 }}>{r.repairOther}</div>}</div>
+            )}
+            {r.lockout && (
+              <div><div style={lbl}>Lockout / Tagout</div><div>{r.lockout}</div></div>
+            )}
+          </div>
+        );
+      })()}
 
       {r.photos && r.photos.length > 0 && (
         <div>
