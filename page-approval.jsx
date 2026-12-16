@@ -89,6 +89,7 @@ function assessLines(key, slot) {
     if (a.golden) out.push('10 Golden Rules: ' + a.golden);
   }
   if (key === 'safety') {
+    if (a.needed) out.push('ประเมินความเสี่ยงต่อผู้ปฏิบัติงาน: ' + a.needed);
     if (a.found) out.push('เหตุการณ์ที่อาจไม่ปลอดภัย: ' + a.found + (a.detail ? ' — ' + a.detail : ''));
     if (a.fixWhen || a.fixMethod) out.push('การแก้ไข: ' + [a.fixWhen, a.fixMethod].filter(Boolean).join(' · '));
   }
@@ -206,7 +207,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
   const firstAllowed = APPROVAL_ROLES.find(r => allowed.includes(r.key) && !blockingRole(request, r.key) && (request.approvals?.[r.key]?.status || 'pending') === 'pending')
                      || APPROVAL_ROLES.find(r => allowed.includes(r.key) && !blockingRole(request, r.key))
                      || APPROVAL_ROLES.find(r => allowed.includes(r.key));
-  const emptyAssess = () => ({ riskNature: [], physical: [], chemical: [], chemicalOther: '', personnel: [], found: '', detail: '', fixWhen: '', fixMethod: '', golden: '' });
+  const emptyAssess = () => ({ riskNature: [], physical: [], chemical: [], chemicalOther: '', personnel: [], found: '', detail: '', fixWhen: '', fixMethod: '', golden: '', needed: '' });
   const loadAssess = (e) => ({ ...emptyAssess(), ...((e && e.assess) || {}) });
   const [roleKey, setRoleKey] = React.useState(firstAllowed?.key || APPROVAL_ROLES[0].key);
 
@@ -268,19 +269,26 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
         return;
       }
     }
-    if (decision === 'approved' && roleKey === 'safety' && !A.found) {
-      toast('warning', 'กรุณาเลือกเหตุการณ์ที่อาจก่อให้เกิดความไม่ปลอดภัย (พบ/ไม่พบ)');
-      return;
+    if (decision === 'approved' && roleKey === 'safety') {
+      if (!A.needed) {
+        toast('warning', 'กรุณาเลือก จำเป็น / ไม่จำเป็น ก่อน');
+        return;
+      }
+      if (A.needed === 'จำเป็น' && !A.found) {
+        toast('warning', 'กรุณาเลือกเหตุการณ์ที่อาจก่อให้เกิดความไม่ปลอดภัย (พบ/ไม่พบ)');
+        return;
+      }
     }
     const slot = {
       status: decision, name: form.name.trim(), date: form.date, note: form.note.trim(),
     };
     if (roleKey === 'qaRisk') slot.riskLevel = form.riskLevel;
-    if (roleKey === 'safety') slot.goldenRules = [...form.goldenRules];
+    if (roleKey === 'safety') slot.goldenRules = A.needed === 'ไม่จำเป็น' ? Array(10).fill(false) : [...form.goldenRules];
     if (roleKey === 'deptManager') slot.assess = { riskNature: A.riskNature };
     if (roleKey === 'qaRisk' && A.golden === 'ไม่จำเป็น') slot.assess = { golden: A.golden, physical: [], chemical: [], chemicalOther: '', personnel: [], found: '', detail: '', fixWhen: '', fixMethod: '' };
     else if (roleKey === 'qaRisk') slot.assess = { physical: A.physical, chemical: A.chemical, chemicalOther: A.chemicalOther.trim(), personnel: A.personnel, found: A.found, detail: A.detail.trim(), fixWhen: A.fixWhen, fixMethod: A.fixMethod.trim(), golden: A.golden };
-    if (roleKey === 'safety') slot.assess = { found: A.found, detail: A.detail.trim(), fixWhen: A.fixWhen, fixMethod: A.fixMethod.trim() };
+    if (roleKey === 'safety' && A.needed === 'ไม่จำเป็น') slot.assess = { needed: A.needed, found: '', detail: '', fixWhen: '', fixMethod: '' };
+    else if (roleKey === 'safety') slot.assess = { needed: A.needed, found: A.found, detail: A.detail.trim(), fixWhen: A.fixWhen, fixMethod: A.fixMethod.trim() };
     onSubmit(roleKey, slot);
     if (decision === 'approved') {   // move on to the next step in the sequence (useful for admin, who can do every step)
       const i = APPROVAL_ROLES.findIndex(r => r.key === roleKey);
@@ -450,6 +458,17 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
 
         {roleKey === 'safety' && (
           <div className="flex flex-col gap-4">
+            <Field label="ต้องประเมินความเสี่ยงต่อผู้ปฏิบัติงานหรือไม่" required hint="เลือก 'ไม่จำเป็น' = ไม่ต้องกรอกข้อ 5–6 และ 10 Golden Rules · เลือก 'จำเป็น' = ต้องประเมินให้ครบ">
+              <div className="flex gap-2">
+                {['จำเป็น', 'ไม่จำเป็น'].map(o => (
+                  <button key={o} type="button" className="btn btn-sm" onClick={() => setA('needed', o)}
+                          style={form.assess.needed === o ? { background: o === 'จำเป็น' ? '#b3173f' : '#0a6e2c', color: '#fff', border: 'none' } : {}}>
+                    {form.assess.needed === o ? '☑ ' : '☐ '}{o}
+                  </button>
+                ))}
+              </div>
+            </Field>
+            {form.assess.needed === 'จำเป็น' && (<>
             <Field label="5. เหตุการณ์ที่อาจก่อให้เกิดความไม่ปลอดภัยต่อผู้ปฏิบัติงาน" required>
               <div className="flex gap-2 mb-2">
                 {['พบ', 'ไม่พบ'].map(o => (
@@ -470,6 +489,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
               <input className="input" placeholder="วิธีการแก้ไข" value={form.assess.fixMethod}
                      onChange={e => setA('fixMethod', e.target.value)} />
             </Field>
+            </>)}
           </div>
         )}
 
@@ -488,7 +508,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
           </Field>
         )}
 
-        {roleKey === 'safety' && (
+        {roleKey === 'safety' && form.assess.needed === 'จำเป็น' && (
           <Field label="ตรวจสอบ 10 Golden Rules">
             <div className="glass-soft rounded-xl p-3 flex flex-col gap-2" style={{ maxHeight: 240, overflowY: 'auto' }}>
               {GOLDEN_RULES.map((rule, i) => (
