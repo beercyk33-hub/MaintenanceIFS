@@ -34,7 +34,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
     setDb(prev => ({
       ...prev,
       repairRequests: prev.repairRequests.map(x => x.id === r.id
-        ? { ...x, status, ...(status === 'กำลังดำเนินการ' && !x.startedAt ? { startedAt: now } : {}) }
+        ? { ...x, status, ...(status === 'กำลังดำเนินการ' && !x.startedAt ? { startedAt: now } : {}), ...(status === 'รออะไหล่' ? { workStatus: 'รอของ' } : {}), ...(status === 'กำลังดำเนินการ' && x.workStatus === 'รอของ' ? { workStatus: '' } : {}) }
         : x),
     }));
     toast('success', r.id + ' → ' + status);
@@ -46,7 +46,19 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
     }));
     if (msg) toast('success', r.id + ' ' + msg);
   };
-  const MODES = ['ซ่อมในพื้นที่', 'ส่งออกให้ผู้รับเหมา'];
+  const METHODS = ['ในพื้นที่', 'Workshop', 'ส่งภายนอก', 'เปลี่ยน Part', 'ปรับแต่ง', 'Modify'];
+  const WSTAT = ['ประเมินหน้างาน', 'รอใบเสนอราคา', 'รอของ'];
+  const setWork = (r, w) => {
+    const next = r.workStatus === w ? '' : w;
+    const fields = { workStatus: next };
+    if (next === 'รอของ') fields.status = 'รออะไหล่';
+    else if (r.status === 'รออะไหล่') fields.status = 'กำลังดำเนินการ';
+    patch(r, fields, next ? '→ ' + next : 'ล้างสถานะงาน');
+  };
+  const toggleMethod = (r, m) => {
+    const cur = Array.isArray(r.techMethods) ? r.techMethods : [];
+    patch(r, { techMethods: cur.includes(m) ? cur.filter(x => x !== m) : [...cur, m] });
+  };
   const openDetail = (r) => {
     try { localStorage.setItem('mifs.track.open', r.id); } catch (e) {}
     nav('repair-track');
@@ -71,26 +83,47 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
       <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
         พื้นที่ {r.area || '-'} · ผู้แจ้ง {r.reporter || '-'} · แจ้งเมื่อ {fmtDate(r.date)} {r.time || ''}
       </div>
-      {r.status !== 'ซ่อมเสร็จ' && (
-        <div className="flex flex-col gap-2" style={{ borderTop: '1px solid var(--line, rgba(255,255,255,0.1))', paddingTop: 10 }}>
-          <div style={{ fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600 }}>ลงสถานะการซ่อม</div>
-          <div className="flex gap-2 flex-wrap">
-            {MODES.map(m => (
-              <button key={m} className={'btn btn-sm ' + (r.workMode === m ? 'btn-primary' : 'btn-ghost')}
-                      onClick={() => patch(r, { workMode: m }, '→ ' + m)}>
-                {m}
-              </button>
-            ))}
+      {r.status === 'รอรับงาน' && (
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>กด "รับงาน" ก่อน แล้วจึงลงสถานะและกรอกรายละเอียดการซ่อมได้</div>
+      )}
+      {r.status !== 'รอรับงาน' && r.status !== 'ซ่อมเสร็จ' && (
+        <div className="flex flex-col gap-3" style={{ borderTop: '1px solid var(--line, rgba(255,255,255,0.1))', paddingTop: 10 }}>
+          <div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }}>สถานะงาน</div>
+            <div className="flex gap-2 flex-wrap">
+              {WSTAT.map(w => (
+                <button key={w} className={'btn btn-sm ' + (r.workStatus === w ? 'btn-primary' : 'btn-ghost')}
+                        onClick={() => setWork(r, w)}>
+                  {w}
+                </button>
+              ))}
+            </div>
           </div>
-          {r.workMode === 'ส่งออกให้ผู้รับเหมา' && (
+          <div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }}>รายละเอียดการซ่อม (แนวทางที่เสนอ)</div>
+            <div className="flex gap-3 flex-wrap">
+              {METHODS.map(m => (
+                <label key={m} className="flex items-center gap-2" style={{ cursor: 'pointer' }}>
+                  <input type="checkbox" checked={(r.techMethods || []).includes(m)} onChange={() => toggleMethod(r, m)} />
+                  <span>{m}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          {(r.techMethods || []).includes('ส่งภายนอก') && (
             <input key={r.id + '-c'} className="input" placeholder="ชื่อผู้รับเหมา / บริษัท"
                    defaultValue={r.contractor || ''}
                    onBlur={e => { const val = e.target.value.trim(); if (val !== (r.contractor || '')) patch(r, { contractor: val }, 'บันทึกผู้รับเหมาแล้ว'); }} />
           )}
-          <label style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>วันที่คาดว่าจะแล้วเสร็จ</label>
-          <input key={r.id + '-d'} type="date" className="input" style={{ maxWidth: 220 }}
-                 value={r.eta || ''}
-                 onChange={e => patch(r, { eta: e.target.value }, e.target.value ? 'กำหนดแล้วเสร็จ ' + e.target.value : 'ล้างวันที่คาดว่าจะเสร็จ')} />
+          <textarea key={r.id + '-t'} className="input" rows={3} placeholder="รายละเอียด / ผลประเมินหน้างาน / ข้อมูลใบเสนอราคา"
+                    defaultValue={r.techDetail || ''}
+                    onBlur={e => { const val = e.target.value.trim(); if (val !== (r.techDetail || '')) patch(r, { techDetail: val }, 'บันทึกรายละเอียดแล้ว'); }} />
+          <div>
+            <label style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>วันที่คาดว่าจะแล้วเสร็จ</label>
+            <input key={r.id + '-d'} type="date" className="input" style={{ maxWidth: 220, marginTop: 4 }}
+                   value={r.eta || ''}
+                   onChange={e => patch(r, { eta: e.target.value }, e.target.value ? 'กำหนดแล้วเสร็จ ' + e.target.value : 'ล้างวันที่คาดว่าจะเสร็จ')} />
+          </div>
         </div>
       )}
       <div className="flex gap-2 flex-wrap">
