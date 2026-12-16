@@ -411,12 +411,15 @@ window.App = App;
     render() {
       if (!this.state.err) return this.props.children;
       const e = this.state.err;
-      const stack = String((e && e.stack) || '').split('\n').slice(0, 4).join(' | ');
+      const stack = String((e && e.stack) || '').split('\n').slice(0, 2).join(' | ');
+      const missing = ['PageDashboard','PageMachines','PageRepairRequest','PageRepairTracking','PageRepairRecord','PagePM','PageMachineHistory','PageReports','PageIoT','PageAdmin','NotificationBell','UserChip','LoginDialog'].filter(k => !window[k]);
+      const diag = 'ขาด: ' + (missing.join(', ') || '-') + ' | โหลดไม่สำเร็จ: ' + ((window.__loadErrs || []).join(', ') || '-') + ' | ' + (window.__errs || []).slice(-3).join(' ; ');
       return (
         <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', color: '#fff' }}>
           <div style={{ fontSize: '1.1rem', fontWeight: 700 }}>แอปเกิดข้อผิดพลาด</div>
           <div style={{ fontSize: '.8rem', opacity: .85, maxWidth: 520, wordBreak: 'break-word' }}>{String((e && e.message) || e)}</div>
           <div style={{ fontSize: '.65rem', opacity: .6, maxWidth: 520, wordBreak: 'break-word' }}>{stack}</div>
+          <div style={{ fontSize: '.7rem', opacity: .85, maxWidth: 520, wordBreak: 'break-word' }}>{diag}</div>
           <button onClick={() => location.reload()} style={{ padding: '10px 22px', borderRadius: 12, border: 0, background: '#38e0ff', color: '#06203a', fontWeight: 700 }}>โหลดใหม่</button>
         </div>
       );
