@@ -318,6 +318,11 @@ function DashboardDetailList({ type, db, onBack }) {
     ];
   }
 
+  // เพิ่มคอลัมน์ ผู้รับผิดชอบ + วันที่คาดว่าจะแล้วเสร็จ ในรายการงานแจ้งซ่อม
+  if (['all-requests', 'wait', 'doing', 'done'].includes(type) && columns.length) {
+    columns = [...columns, { label: 'ผู้รับผิดชอบ', key: 'assignee' }, { label: 'คาดว่าจะแล้วเสร็จ', key: 'eta' }];
+  }
+
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column', background: 'linear-gradient(180deg, #02040d 0%, #050a23 18%, #061640 38%, #053b75 65%, #0a73b8 100%)' }}>
       {/* Sticky Header */}
@@ -379,6 +384,8 @@ function DashboardDetailList({ type, db, onBack }) {
                               <StatusTag value={row[col.key]} />
                             ) : col.key === 'date' ? (
                               <span className="num">{fmtDate(row[col.key])}</span>
+                            ) : col.key === 'eta' ? (
+                              <span className="num">{row.eta ? fmtDate(row.eta) : '-'}</span>
                             ) : col.key === 'nextDate' ? (
                               <span className="num">{fmtDate(row[col.key])}</span>
                             ) : (
