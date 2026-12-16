@@ -42,6 +42,49 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
     setPick(p => { const n = { ...p }; delete n[r.id]; return n; });
     toast('success', 'มอบหมาย ' + r.id + ' ให้ ' + name + ' แล้ว');
   };
+  const hasAccount = (n) => (db.users || []).some(u => u && u.role === 'Maintenance' && String(u.name || '').trim() === n);
+  const missingTechs = (db.technicians || []).filter(t => t && t.name && !hasAccount(t.name));
+  const createAccounts = async () => {
+    if (!missingTechs.length) { toast('info', 'ช่างทุกคนมีบัญชีแล้ว'); return; }
+    const used = new Set((db.users || []).map(u => String(u.username).toLowerCase()));
+    const plan = missingTechs.map((t, i) => {
+      let base = 'tech' + (String(t.id || '').replace(/\D/g, '') || (i + 1));
+      let un = base, k = 2;
+      while (used.has(un)) { un = base + '_' + k++; }
+      used.add(un);
+      return { username: un, name: t.name };
+    });
+    const r = await window.Swal.fire({
+      title: 'สร้างบัญชีช่าง ' + plan.length + ' คน',
+      html: '<div style="text-align:left;font-size:0.85rem;margin-bottom:8px">' + plan.map(p => p.username + ' = ' + p.name).join('<br/>') + '</div><input id="ta-pw" type="password" class="swal2-input" placeholder="ตั้งรหัสผ่านเริ่มต้น (อย่างน้อย 6 ตัว)"/>',
+      showCancelButton: true,
+      confirmButtonText: 'สร้างบัญชี',
+      cancelButtonText: 'ยกเลิก',
+      focusConfirm: false,
+      preConfirm: () => {
+        const p = document.getElementById('ta-pw').value;
+        if (!p || p.length < 6) { window.Swal.showValidationMessage('รหัสผ่านอย่างน้อย 6 ตัวอักษร'); return false; }
+        return p;
+      },
+    });
+    if (!r.isConfirmed) return;
+    const pw = r.value;
+    const made = [];
+    let allSynced = true;
+    for (const p of plan) {
+      const now = new Date().toISOString();
+      const user = {
+        username: p.username, name: p.name, role: 'Maintenance', status: 'approved',
+        createdAt: now, approvedBy: currentUser.username || 'admin', approvedAt: now,
+        passwordHash: await window.hashPassword(p.username, pw),
+      };
+      user.synced = await window.cloudSaveUser(user);
+      if (!user.synced) allSynced = false;
+      made.push(user);
+    }
+    setDb(prev => ({ ...prev, users: [...(prev.users || []), ...made] }));
+    toast(allSynced ? 'success' : 'warning', 'สร้างบัญชีช่าง ' + made.length + ' คนแล้ว' + (allSynced ? '' : ' (บางส่วนยังไม่ซิงก์ Google Sheet)'));
+  };
   const openDetail = (r) => {
     try { localStorage.setItem('mifs.track.open', r.id); } catch (e) {}
     nav('repair-track');
@@ -110,6 +153,19 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
         {assigned.length === 0
           ? <Empty icon="user" title="ยังไม่มีงานที่มอบหมาย" />
           : <div className="flex flex-col gap-3">{assigned.map(r => renderRow(r, r.assignee))}</div>}
+      </Card>
+      <Card title="บัญชีผู้ใช้ของช่าง">
+        <div style={{ color: 'var(--ink-dim)', fontSize: '0.85rem', marginBottom: 12 }}>
+          ช่างแต่ละคนต้องมีบัญชีเพื่อเข้าดูเมนู "งานที่ได้รับมอบหมาย" ของตัวเอง
+        </div>
+        <div className="flex gap-2 flex-wrap" style={{ marginBottom: 12 }}>
+          {(db.technicians || []).map(t => t && t.name ? (
+            <span key={t.id || t.name} className="tag">{t.name}: {hasAccount(t.name) ? 'มีบัญชีแล้ว' : 'ยังไม่มีบัญชี'}</span>
+          ) : null)}
+        </div>
+        <button className="btn btn-primary btn-sm" disabled={!missingTechs.length} onClick={createAccounts}>
+          <Icon name="user" size={14} /> สร้างบัญชีให้ช่างที่ยังไม่มี ({missingTechs.length})
+        </button>
       </Card>
     </div>
   );
