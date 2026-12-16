@@ -1,7 +1,7 @@
 // Web Push sender (no npm dependencies — uses Node's built-in crypto).
 //
 //   GET  /api/push   → { ok, configured, publicKey }   (the app uses this to subscribe)
-//   POST /api/push   → body { actor, events:[{kind,id,st?,k?}] }
+//   POST /api/push   → body { actorSub, events:[{kind,id,st?,k?}] }   (called by the Apps Script after each change)
 //
 // Needs ONE environment variable on Netlify:  VAPID_PRIVATE  (base64url, 32 bytes).
 // The function never trusts text from the browser: it re-reads the repair request from
@@ -14,7 +14,7 @@ const APPS_URL = process.env.APPS_URL ||
 const SHEET_ID = process.env.SHEET_ID || '1fA1Zi81Pf1o8RNZxPxojbqIwv1Yq6L_FcEg07sIcJFE';
 const SITE = process.env.SITE_URL || 'https://maintenance-ifs.netlify.app/';
 const SUBJECT = process.env.VAPID_SUBJECT || SITE;       // a https:// URL or mailto: address
-const FRESH_MS = 10 * 60 * 1000;           // a change older than this is not announced
+const FRESH_MS = 30 * 60 * 1000;           // a change older than this is not announced
 const APPR = { deptManager: 'ผู้จัดการแผนก', qaRisk: 'QA', safety: 'Safety', coo: 'COO' };
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -138,7 +138,7 @@ export default async (req) => {
 
   let body;
   try { body = await req.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
-  const actor = String(body.actor || '');
+  const actorSub = String(body.actorSub || '');          // the device that made the change does not need to be told
   const events = (Array.isArray(body.events) ? body.events : []).slice(0, 6);
   if (!events.length) return json({ ok: true, sent: 0 });
 
@@ -151,7 +151,7 @@ export default async (req) => {
     const m = buildMessage(ev, row);
     if (m) msgs.push({ ...m, reqId: String(row.id) });
   }
-  const targets = subRows.filter(s => s.endpoint && s.p256dh && s.auth && String(s.username) !== actor).slice(0, 300);
+  const targets = subRows.filter(s => s.endpoint && s.p256dh && s.auth && String(s.id) !== actorSub).slice(0, 300);
   if (!msgs.length || !targets.length) return json({ ok: true, sent: 0, events: msgs.length, subs: targets.length });
 
   const dead = [];
