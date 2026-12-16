@@ -78,9 +78,14 @@
       if (!S || (S.isVisible && S.isVisible())) return;       // never replace a dialog the user is working in
       const one = items.length === 1;
       S.fire({
-        toast: true, position: 'top-end', icon: 'info', showConfirmButton: false, timer: 6000, timerProgressBar: true,
+        toast: true, position: 'top-end', icon: 'info', showConfirmButton: false, timer: 10000, timerProgressBar: true,
         title: one ? items[0].title : 'มีการแจ้งเตือนใหม่ ' + items.length + ' รายการ',
-        text: one ? items[0].text : items.slice(0, 2).map(x => x.title).join(' · ') + (items.length > 2 ? ' …' : ''),
+        text: (one ? items[0].text : items.slice(0, 2).map(x => x.title).join(' · ') + (items.length > 2 ? ' …' : '')) + '  (แตะเพื่อดูรายละเอียด)',
+        // tap the toast → open that request's details
+        didOpen: (el) => {
+          el.style.cursor = 'pointer';
+          el.addEventListener('click', () => { try { S.close(); } catch (e) {} window.dispatchEvent(new window.CustomEvent('mifs:open-req', { detail: { id: one ? items[0].reqId : null } })); });
+        },
       });
     } catch (e) {}
   }
