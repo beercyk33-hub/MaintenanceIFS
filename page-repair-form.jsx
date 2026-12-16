@@ -26,6 +26,15 @@ function SheetImg({ photo, style }) {
 function RepairFormSheet({ request, history, onClose }) {
   const sheetRef = React.useRef(null);
   const [downloading, setDownloading] = React.useState(false);
+  // Shrink the A4 sheet to fit narrow screens (zoom keeps the layout size right so it scrolls properly).
+  const calcZoom = () => Math.min(1, Math.max(0.3, (window.innerWidth - 16) / 794));
+  const [zoom, setZoom] = React.useState(calcZoom);
+  const [capturing, setCapturing] = React.useState(false);
+  React.useEffect(() => {
+    const on = () => setZoom(calcZoom());
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
 
   const r = request || {};
   const h = history || {};
@@ -51,6 +60,9 @@ function RepairFormSheet({ request, history, onClose }) {
     }
     setDownloading(true);
     try {
+      // capture at full size, whatever zoom the screen is using
+      setCapturing(true);
+      await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
       const pageW = pdf.internal.pageSize.getWidth();
@@ -75,6 +87,7 @@ function RepairFormSheet({ request, history, onClose }) {
     } catch (e) {
       window.Swal && window.Swal.fire({ icon: 'error', title: 'สร้าง PDF ไม่สำเร็จ', text: String(e && e.message || e) });
     } finally {
+      setCapturing(false);
       setDownloading(false);
     }
   };
@@ -165,7 +178,7 @@ function RepairFormSheet({ request, history, onClose }) {
     { role: 'ผู้จัดการทั่วไป',          ...sig('coo') },
   ];
 
-  return (
+  return ReactDOM.createPortal(
     <div style={{
       position: 'fixed', inset: 0, zIndex: 200,
       background: 'rgba(2,4,15,0.92)', display: 'flex', flexDirection: 'column',
@@ -190,11 +203,12 @@ function RepairFormSheet({ request, history, onClose }) {
       </div>
 
       {/* Sheet area */}
-      <div style={{ flex: 1, overflow: 'auto', padding: '20px', display: 'flex', justifyContent: 'center' }}>
+      <div style={{ flex: 1, overflow: 'auto', padding: zoom < 1 ? '8px' : '20px', display: 'flex', justifyContent: 'center', WebkitOverflowScrolling: 'touch' }}>
         <div ref={sheetRef} style={{
           width: '210mm', flexShrink: 0, alignSelf: 'flex-start', background: '#fff', color: INK,
           fontFamily: '"Sarabun", "Noto Sans Thai", sans-serif', fontSize: 11.5, lineHeight: 1.35,
           boxShadow: '0 30px 60px -20px rgba(0,0,0,0.6)',
+          zoom: capturing ? 1 : zoom,
         }}>
           {/* ================= PAGE 1 : THE FORM ================= */}
           <div style={{ height: '297mm', boxSizing: 'border-box', padding: '9mm 10mm 8mm', display: 'flex', flexDirection: 'column' }}>
@@ -428,7 +442,8 @@ function RepairFormSheet({ request, history, onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
