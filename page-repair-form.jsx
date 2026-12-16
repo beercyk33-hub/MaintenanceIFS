@@ -166,6 +166,7 @@ function RepairFormSheet({ request, history, onClose }) {
   const solutionText = [h.solution, h.detail && h.detail !== h.solution ? h.detail : '', h.parts ? 'อะไหล่: ' + h.parts : '']
     .filter(Boolean).join('\n');
   const requestCause = r.cause || h.cause || '';
+  const safetyNeed = (ap.safety && ap.safety.assess && ap.safety.assess.needed) || '';   // chosen by Safety: จำเป็น / ไม่จำเป็น
   const qaGolden = (ap.qaRisk && ap.qaRisk.assess && ap.qaRisk.assess.golden) || '';   // chosen by QA: จำเป็น / ไม่จำเป็น
   const goldenNeeded = !!(ap.safety && Array.isArray(ap.safety.goldenRules) && ap.safety.goldenRules.some(Boolean));
   const cooRejected = slot('coo').status === 'rejected';
@@ -309,7 +310,7 @@ function RepairFormSheet({ request, history, onClose }) {
 
                   <b>ความปลอดภัยในการทำงาน</b>
                   <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
-                    <Check on={approved('safety')}>จำเป็น</Check><Check on={false}>ไม่จำเป็น</Check>
+                    <Check on={safetyNeed ? safetyNeed === 'จำเป็น' : approved('safety')}>จำเป็น</Check><Check on={safetyNeed === 'ไม่จำเป็น'}>ไม่จำเป็น</Check>
                     <span style={{ marginLeft: 8 }}>Safety : <Fill w={110}>{sig('safety').name}</Fill></span>
                     <span style={{ marginLeft: 'auto' }}>วันที่ <Fill w={80}>{fmtN(sig('safety').date)}</Fill></span>
                   </div>
