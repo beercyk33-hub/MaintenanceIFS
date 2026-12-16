@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Maintenance IFS</title>
-<link rel="icon" type="image/png" href="assets/logo.png?v=20261216e" />
+<link rel="icon" type="image/png" href="assets/logo.png?v=20261216f" />
 
 <!-- Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -480,30 +480,58 @@
 </style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root"><div id="splash" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff;font-family:Sarabun,sans-serif;text-align:center;padding:24px"><div style="font-size:1.05rem;font-weight:700">Maintenance IFS</div><div style="opacity:.8">กำลังโหลด… (ครั้งแรกบนมือถืออาจใช้เวลาสักครู่)</div><div id="splash-msg" style="font-size:.75rem;opacity:.6;max-width:480px;word-break:break-word"></div></div></div>
+<script>
+(function () {
+  var errs = [];
+  function note(m) {
+    errs.push(String(m).slice(0, 160));
+    var el = document.getElementById('splash-msg');
+    if (el) el.textContent = errs.slice(-2).join(' | ');
+  }
+  window.addEventListener('error', function (e) { note((e.message || 'error') + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '')); });
+  window.addEventListener('unhandledrejection', function (e) { note('promise: ' + ((e.reason && e.reason.message) || e.reason)); });
+  function box(title) {
+    var r = document.getElementById('root'); if (!r) return;
+    r.innerHTML = '<div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#fff;font-family:Sarabun,sans-serif">' +
+      '<div style="font-size:1.1rem;font-weight:700">' + title + '</div>' +
+      '<div style="font-size:.8rem;opacity:.75;max-width:520px;word-break:break-word">' + (errs.slice(-2).join(' | ') || '') + '</div>' +
+      '<button onclick="location.reload()" style="padding:10px 22px;border-radius:12px;border:0;background:#38e0ff;color:#06203a;font-weight:700">โหลดใหม่</button></div>';
+  }
+  // The app is compiled in the browser, so a phone can take a while: show that it is working, and
+  // show a message (instead of a blank blue page) if it never starts or crashes.
+  setTimeout(function () { var s = document.getElementById('splash'); if (s) box('โหลดนานผิดปกติ'); }, 25000);
+  var seen = false;
+  setInterval(function () {
+    var r = document.getElementById('root'); if (!r) return;
+    if (r.children.length && !document.getElementById('splash')) seen = true;
+    if (seen && !r.children.length) box('แอปหยุดทำงาน');
+  }, 3000);
+})();
+</script>
 
 <!-- App scripts (load in order; components first, then pages, then main app)
      Bump ?v= whenever any JS/asset changes so browsers fetch fresh files. -->
-<script src="machines-seed.js?v=20261216e"></script>
-<script src="api.js?v=20261216e"></script>
-<script src="iot-manager.js?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="components.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="iot-strip.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-dashboard.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-machines.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-repair-request.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-auth.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-approval.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-repair-tracking.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-repair-form.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-repair-record.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-pm.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-machine-history.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-reports.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-admin.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="page-iot.jsx?v=20261216e"></script>
-<script src="push.js?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="notifications.jsx?v=20261216e"></script>
-<script type="text/babel" data-presets="react" src="app.jsx?v=20261216e"></script>
+<script src="machines-seed.js?v=20261216f"></script>
+<script src="api.js?v=20261216f"></script>
+<script src="iot-manager.js?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="components.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="iot-strip.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-dashboard.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-machines.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-repair-request.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-auth.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-approval.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-repair-tracking.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-repair-form.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-repair-record.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-pm.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-machine-history.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-reports.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-admin.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="page-iot.jsx?v=20261216f"></script>
+<script src="push.js?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="notifications.jsx?v=20261216f"></script>
+<script type="text/babel" data-presets="react" src="app.jsx?v=20261216f"></script>
 </body>
 </html>
