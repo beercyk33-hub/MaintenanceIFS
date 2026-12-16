@@ -2,18 +2,17 @@
 function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
   const role = currentUser && currentUser.role;
   const isAdmin = role === 'Admin';
-  const techNames = (db.technicians || []).map(t => t && t.name).filter(Boolean);
+  // รายชื่อช่าง = ผู้ใช้ที่ลงทะเบียนด้วยบทบาท "ช่างซ่อมบำรุง" (ถ้ายังไม่มี ใช้ตารางช่างเดิม)
+  const regNames = (db.users || [])
+    .filter(u => u && u.role === 'Maintenance' && (u.status || 'approved') === 'approved' && u.name)
+    .map(u => String(u.name).trim());
+  const techNames = Array.from(new Set(regNames.length ? regNames : (db.technicians || []).map(t => t && t.name).filter(Boolean)));
   const uname = currentUser ? String(currentUser.name || '').trim() : '';
   const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').trim();
   const first = (x) => strip(x).split(/\s+/)[0];
-  const mine = uname
-    ? (techNames.find(n => n === uname)
-        || techNames.find(n => first(n) && first(n) === first(uname))
-        || techNames.find(n => strip(n) && strip(uname) && (strip(uname).includes(strip(n)) || strip(n).includes(strip(uname))))
-        || '')
-    : '';
+  const same = (a, b) => !!a && !!b && (a === b || (first(a) && first(a) === first(b)));
   const [viewAs, setViewAs] = React.useState('');
-  const me = isAdmin ? (viewAs || mine || techNames[0] || '') : mine;
+  const me = isAdmin ? (viewAs || techNames[0] || '') : uname;
 
   if (!currentUser || (role !== 'Maintenance' && !isAdmin)) {
     return (
@@ -30,7 +29,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
     );
   }
 
-  const reqs = (db.repairRequests || []).filter(r => r && r.assignee === me && window.isFullyApproved(r));
+  const reqs = (db.repairRequests || []).filter(r => r && same(r.assignee, me) && window.isFullyApproved(r));
   const open = (st) => reqs.filter(r => r.status === st);
   const done = reqs.filter(r => r.status === 'ซ่อมเสร็จ').slice(-10).reverse();
 
