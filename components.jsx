@@ -58,28 +58,25 @@ const Modal = ({ open, onClose, title, children, footer, size = 'lg' }) => {
       document.body.style.overflow = '';
     };
   }, [open, onClose]);
-  // On phones, start the dialog right under the header toolbar (instead of vertically centred),
-  // so more of it is visible without scrolling.
-  const [top, setTop] = useState(null);
+  // On phones every dialog opens full-screen (close with the X at the top); on larger screens it stays centred.
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 768);
   React.useLayoutEffect(() => {
     if (!open) return;
-    let t = null;
-    try {
-      if (window.innerWidth <= 768) {
-        const tb = document.querySelector('.app-toolbar');
-        const bottom = tb ? tb.getBoundingClientRect().bottom : 0;
-        t = Math.max(8, Math.min(Math.round(bottom) + 8, Math.round(window.innerHeight * 0.45)));
-      }
-    } catch (e) {}
-    setTop(t);
+    try { setPhone(window.innerWidth <= 768); } catch (e) {}
   }, [open]);
   if (!open) return null;
   const maxW = { sm: 420, md: 560, lg: 760, xl: 980 }[size] || 760;
+  const bdStyle = phone ? { alignItems: 'stretch', padding: 0 } : undefined;
+  const bodyStyle = phone
+    ? { maxWidth: 'none', height: '100%', maxHeight: 'none', borderRadius: 0, padding: '0 1rem 1.5rem', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }
+    : { maxWidth: maxW };
+  const headStyle = phone
+    ? { position: 'sticky', top: 0, zIndex: 2, margin: '0 -1rem 1rem', padding: 'calc(0.75rem + env(safe-area-inset-top, 0px)) 1rem 0.75rem', background: 'rgba(10,16,38,0.96)', backdropFilter: 'blur(10px)', borderBottom: '1px solid var(--line)' }
+    : null;
   return ReactDOM.createPortal(
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}
-         style={top != null ? { alignItems: 'flex-start', paddingTop: top, paddingBottom: 8 } : undefined}>
-      <div className="glass modal-body" style={{ maxWidth: maxW, ...(top != null ? { maxHeight: 'calc(100vh - ' + (top + 8) + 'px)' } : null) }}>
-        <div className="flex items-start justify-between mb-5">
+    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()} style={bdStyle}>
+      <div className="glass modal-body" style={bodyStyle}>
+        <div className={'flex items-start justify-between ' + (phone ? '' : 'mb-5')} style={headStyle}>
           <div className="h2">{title}</div>
           <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="ปิด">
             <Icon name="close" size={16} />
