@@ -199,6 +199,55 @@ const ApprovalTimeline = ({ request, light = false }) => {
   );
 };
 
+// ---- Summary of the repair request, shown at the top of the approval dialog so the approver
+// does not have to open the detail page first. ----
+const ApprovalRequestSummary = ({ request: r }) => {
+  const lbl = { fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600 };
+  const F = ({ label, children }) => (
+    <div><div style={lbl}>{label}</div><div className="font-semibold" style={{ marginTop: 2, wordBreak: 'break-word' }}>{children || '-'}</div></div>
+  );
+  const chips = (arr, extra) => (arr || []).map(v => (
+    <span key={v} className="tag" style={{ padding: '0.15rem 0.55rem', marginRight: 6, marginBottom: 4, display: 'inline-block' }}>{v}{extra && extra[v] ? ': ' + extra[v] : ''}</span>
+  ));
+  const kind = ({ machine: 'เครื่องจักร', equipment: 'อุปกรณ์', area: 'พื้นที่', other: 'อื่นๆ' })[r.targetType || 'machine'] || 'เครื่องจักร';
+  const impacts = r.impacts || [], methods = r.repairMethods || [];
+  return (
+    <details open className="glass-soft rounded-2xl p-3">
+      <summary style={{ cursor: 'pointer', fontWeight: 700 }}>ข้อมูลใบแจ้งซ่อม {r.id}</summary>
+      <div className="flex flex-col gap-3" style={{ marginTop: 10 }}>
+        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+          <F label="วันที่/เวลาแจ้ง">{fmtDate(r.date) + ' ' + (r.time || '')}</F>
+          <F label="ผู้แจ้งซ่อม">{r.reporter}</F>
+          <F label="แผนกผู้แจ้ง">{r.department}</F>
+          <F label="พื้นที่">{r.area}</F>
+          <F label="ความเร่งด่วน">{r.urgency ? <StatusTag value={r.urgency} colorMap={URGENCY_COLORS} /> : null}</F>
+          <F label="สถานะ">{r.status ? <StatusTag value={r.status} /> : null}</F>
+        </div>
+        <div>
+          <div style={lbl}>{kind}</div>
+          <div className="font-bold">{r.machineId}</div>
+          <div style={{ color: 'var(--ink-dim)' }}>{r.machineName}</div>
+        </div>
+        <div><div style={lbl}>อาการเสีย</div><div style={{ marginTop: 2 }}>{r.symptom || '-'}</div></div>
+        {r.note && <div><div style={lbl}>หมายเหตุ</div><div style={{ marginTop: 2 }}>{r.note}</div></div>}
+        {impacts.length > 0 && <div><div style={lbl}>ผลกระทบ</div><div style={{ marginTop: 4 }}>{chips(impacts, { 'อื่นๆ': r.impactOther })}</div></div>}
+        {r.cause && <div><div style={lbl}>สาเหตุ</div><div style={{ marginTop: 2 }}>{r.cause}</div></div>}
+        {(methods.length > 0 || r.repairOther) && (
+          <div><div style={lbl}>วิธีซ่อมที่กำหนด</div>
+            <div style={{ marginTop: 4 }}>{chips(methods, { 'ส่งภายนอก': r.repairOutside })}</div>
+            {r.repairOther && <div style={{ marginTop: 2 }}>{r.repairOther}</div>}</div>
+        )}
+        {r.lockout && <div><div style={lbl}>Lockout / Tagout</div><div style={{ marginTop: 2 }}>{r.lockout}</div></div>}
+        {r.photos && r.photos.length > 0 && (
+          <div><div style={lbl}>ภาพประกอบ ({r.photos.length})</div>
+            <div style={{ marginTop: 4 }}><PhotoGallery photos={r.photos} thumb={72} /></div></div>
+        )}
+        <div><div style={{ ...lbl, marginBottom: 6 }}>ผลการอนุมัติ / ประเมินของขั้นก่อนหน้า</div><ApprovalTimeline request={r} /></div>
+      </div>
+    </details>
+  );
+};
+
 // ---- Dialog: approve / reject a single role ----
 const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
   // Restrict role choices to what the logged-in user can approve.
@@ -346,6 +395,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
           <Icon name="user" size={14} />
           <span>เข้าสู่ระบบในนาม <b>{currentUser.name}</b> · บทบาท {currentUser.role}</span>
         </div>
+        <ApprovalRequestSummary request={request} />
         <div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }}>เลือกบทบาทที่อนุมัติ</div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-dim)', marginBottom: 8 }}>
