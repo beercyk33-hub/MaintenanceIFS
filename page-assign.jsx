@@ -2,7 +2,11 @@
 // After a repair request is fully approved (status รอรับงาน) the Admin dispatches it to a technician here.
 function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
   const isAdmin = !!currentUser && currentUser.role === 'Admin';
-  const techs = (db.technicians || []).map(t => t && t.name).filter(Boolean);
+  // รายชื่อช่าง = ผู้ใช้ที่ลงทะเบียนด้วยบทบาท "ช่างซ่อมบำรุง" (ถ้ายังไม่มี ใช้ตารางช่างเดิม)
+  const regTechs = (db.users || [])
+    .filter(u => u && u.role === 'Maintenance' && (u.status || 'approved') === 'approved' && u.name)
+    .map(u => String(u.name).trim());
+  const techs = Array.from(new Set(regTechs.length ? regTechs : (db.technicians || []).map(t => t && t.name).filter(Boolean)));
   const [pick, setPick] = React.useState({});
   const [q, setQ] = React.useState('');
 
