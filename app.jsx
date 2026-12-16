@@ -63,7 +63,7 @@ const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarColla
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="app-toolbar flex items-center gap-2 flex-wrap">
         {window.NotificationBell && <window.NotificationBell onNav={onNav} />}
         {window.UserChip && <window.UserChip user={currentUser} onClick={onUserClick} />}
         <button className="btn btn-ghost btn-sm" onClick={onTest}>
