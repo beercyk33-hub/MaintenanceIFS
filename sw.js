@@ -18,11 +18,12 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || './';
+  const reqId = event.notification.data && event.notification.data.reqId;
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of all) {
-      if ('focus' in c) { try { await c.focus(); c.postMessage({ type: 'open-track' }); return; } catch (e) {} }
+      if ('focus' in c) { try { await c.focus(); c.postMessage({ type: 'open-req', reqId }); return; } catch (e) {} }
     }
-    if (self.clients.openWindow) await self.clients.openWindow(url);
+    if (self.clients.openWindow) await self.clients.openWindow(reqId ? url + (url.includes('?') ? '&' : '?') + 'req=' + encodeURIComponent(reqId) : url);
   })());
 });
