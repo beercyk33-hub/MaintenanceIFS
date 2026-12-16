@@ -111,6 +111,12 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
         <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
           พื้นที่ {r.area || '-'} · ผู้แจ้ง {r.reporter || '-'} · แจ้งเมื่อ {fmtDate(r.date)} {r.time || ''}
         </div>
+        {(r.workMode || r.eta || r.contractor) && (
+          <div className="flex gap-2 flex-wrap">
+            {r.workMode && <span className="tag">{r.workMode}{r.workMode === 'ส่งออกให้ผู้รับเหมา' && r.contractor ? ': ' + r.contractor : ''}</span>}
+            {r.eta && <span className="tag">คาดเสร็จ {fmtDate(r.eta)}</span>}
+          </div>
+        )}
         <div className="flex gap-2 flex-wrap items-center">
           <select className="select" style={{ flex: '1 1 180px', minWidth: 0 }} value={chosen}
                   onChange={e => setPick(p => ({ ...p, [r.id]: e.target.value }))}>
