@@ -63,6 +63,7 @@ export function encryptPayload(sub, payload) {
 }
 
 async function sendOne(sub, payload, keys) {
+  const t0 = Date.now();
   const res = await fetch(sub.endpoint, {
     method: 'POST',
     headers: {
@@ -74,6 +75,7 @@ async function sendOne(sub, payload, keys) {
     },
     body: encryptPayload(sub, payload),
   });
+  console.log('push', new URL(sub.endpoint).host, res.status, (Date.now() - t0) + 'ms');   // visible in Netlify → Functions → push
   return res.status;
 }
 
