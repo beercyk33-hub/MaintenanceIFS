@@ -10,6 +10,16 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   const [formSheet, setFormSheet] = React.useState(null);
   const [approving, setApproving] = React.useState(null);
 
+  // Opened from a notification (bell or phone push): show that request's detail right away.
+  const openPending = React.useCallback(() => {
+    let id = null; try { id = localStorage.getItem('mifs.track.open'); } catch (e) {}
+    if (!id) return;
+    const r = (db.repairRequests || []).find(x => String(x.id) === String(id));
+    if (r) { try { localStorage.removeItem('mifs.track.open'); } catch (e) {} setDetail(r); }
+  }, [db]);
+  React.useEffect(() => { openPending(); }, [openPending]);
+  React.useEffect(() => { window.addEventListener('mifs:show-req', openPending); return () => window.removeEventListener('mifs:show-req', openPending); }, [openPending]);
+
   // Status definitions with colour theme + icon.
   const STATUSES = [
     { key: 'รออนุมัติ',       icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'รออนุมัติจาก ผจก./QA/Safety/COO' },
