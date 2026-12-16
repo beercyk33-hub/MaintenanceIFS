@@ -32,6 +32,7 @@
     const r = await window.Api.upsertMany('PushSubs', 'id', [row]);
     if (!(r && r.ok)) throw new Error((r && r.error) || 'บันทึกการสมัครรับแจ้งเตือนไม่สำเร็จ');
     save('mifs.push.user', row.username);
+    try { localStorage.setItem('mifs.push.sub', row.id); } catch (e) {}     // sent with every save so this device is not notified of its own change
     return row;
   }
 
@@ -65,6 +66,7 @@
     },
     async disable() {
       save(FLAG, false);
+      try { localStorage.removeItem('mifs.push.sub'); } catch (e) {}
       try {
         const reg = await navigator.serviceWorker.getRegistration();
         const sub = reg && await reg.pushManager.getSubscription();
@@ -83,7 +85,9 @@
     },
 
     // Events from Notify (own changes). Sent once the sheet has them.
+    // (The Apps Script now sends the push itself right after the sheet is written, so this does nothing.)
     queue(events) {
+      return;
       const out = load(OUTBOX, []);
       for (const e of events || []) {
         if (!e || !e.reqId || e.type === 'user') continue;
