@@ -141,6 +141,7 @@
     const [open, setOpen] = React.useState(false);
     const [, tick] = React.useState(0);
     const box = React.useRef(null);
+    const panel = React.useRef(null);
 
     const [ps, setPs] = React.useState('off');
     const [pbusy, setPbusy] = React.useState(false);
@@ -159,11 +160,17 @@
     React.useEffect(() => { const t = setInterval(() => tick(n => n + 1), 60000); return () => clearInterval(t); }, []);
     React.useEffect(() => {
       if (!open) return;
-      const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+      const away = (e) => { if (box.current && !box.current.contains(e.target) && !(panel.current && panel.current.contains(e.target))) setOpen(false); };
       document.addEventListener('mousedown', away);
       return () => document.removeEventListener('mousedown', away);
     }, [open]);
 
+    // The panel is drawn on <body> with fixed coordinates, so it always stays inside the screen (phones too).
+    const place = () => {
+      const r = box.current ? box.current.getBoundingClientRect() : { bottom: 56, right: window.innerWidth };
+      const w = Math.min(window.innerWidth - 16, 390);
+      return { position: 'fixed', top: r.bottom + 8, left: Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)), width: w };
+    };
     const n = items.filter(x => !x.read).length;
     const go = (it) => { Notify.markRead(it.id); setOpen(false); if (onNav) onNav(it.type === 'user' ? 'admin' : 'repair-track'); };
     const I = window.Icon || (() => null);
@@ -178,8 +185,8 @@
             </span>
           )}
         </button>
-        {open && (
-          <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', width: 'min(92vw, 390px)', maxHeight: '70vh', overflow: 'auto', zIndex: 90, borderRadius: 16, background: 'rgba(10,20,50,0.98)', border: '1px solid var(--line)', boxShadow: '0 20px 50px -15px rgba(0,0,0,0.7)' }}>
+        {open && ReactDOM.createPortal(
+          <div ref={panel} style={{ ...place(), maxHeight: '70vh', overflow: 'auto', zIndex: 1000, borderRadius: 16, background: 'rgba(10,20,50,0.98)', border: '1px solid var(--line)', boxShadow: '0 20px 50px -15px rgba(0,0,0,0.7)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--line)', position: 'sticky', top: 0, background: 'rgba(10,20,50,0.98)' }}>
               <b style={{ flex: 1 }}>การแจ้งเตือน{n > 0 ? ' (' + n + ' ใหม่)' : ''}</b>
               <button className="btn btn-ghost btn-sm" onClick={() => Notify.markAllRead()} disabled={!n}>อ่านทั้งหมด</button>
@@ -215,7 +222,7 @@
                 </div>
               );
             })}
-          </div>
+          </div>, document.body
         )}
       </div>
     );
