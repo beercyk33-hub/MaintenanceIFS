@@ -1,7 +1,8 @@
-// Approval workflow for repair requests.
-// 4 roles approve in parallel (any order). Any rejection → request status = ถูกปฏิเสธ.
+// Approval workflow for repair requests — strictly in sequence:
+//   ผู้จัดการแผนก → QA ประเมินความเสี่ยง → Safety ประเมินความเสี่ยง → COO อนุมัติ
+// A step can only be taken once every earlier step is approved. Any rejection → request status = ถูกปฏิเสธ.
 // All 4 approved → request status moves to รอรับงาน (ready to assign technician).
-// Legacy data without an `approvals` object is treated as fully approved so old
+// Legacy data without an approvals object is treated as fully approved so old
 // records don't suddenly block downstream pages.
 
 // ---- Constants ----
@@ -25,6 +26,18 @@ const APPROVAL_ROLES = [
   { key: 'coo',         label: 'COO อนุมัติให้ซ่อม', short: 'COO', accent: '#0a6e2c' },
 ];
 
+// Risk-assessment topics, taken from the paper form EN-Rec.119-9
+// (contamination prevention and follow-up during repair / installation / maintenance).
+const RISK_NATURE = [
+  { v: 'A', label: 'A  เสี่ยงต่อการปนเปื้อนต่อผลิตภัณฑ์ / ทำให้เกิดความเสียหายต่อผลิตภัณฑ์' },
+  { v: 'B', label: 'B  เสี่ยงต่อความปลอดภัยของผู้ปฏิบัติงาน' },
+];
+const PHYSICAL_OPTS = ['ปิดกั้นพื้นที่ที่ทำการซ่อม', 'ปิดคลุมพื้นที่โดยรอบ', 'เคลื่อนย้ายวัตถุดิบที่อยู่ในพื้นที่ที่มีความเสี่ยง (Finish good, อุปกรณ์, เครื่องมือ)', 'ไม่มีความเสี่ยงด้านกายภาพ'];
+const CHEMICAL_OPTS = ['สี', 'จารบี', 'น้ำมันเครื่อง', 'น้ำมันเกียร์', 'สารเคมีอื่นๆ', 'ไม่มีการใช้สารเคมี'];
+const PERSONNEL_OPTS = ['แต่งกายถูกสุขลักษณะ GMP (เสื้อคลุม, Hair net, Cover shoe, Mask)', 'ไม่สวมใส่เครื่องประดับลงพื้นที่ผลิต (สร้อย, แหวน, นาฬิกา, ต่างหู, สายสิญจน์)'];
+const NONE_OPTS = ['ไม่มีความเสี่ยงด้านกายภาพ', 'ไม่มีการใช้สารเคมี'];   // exclusive choices
+const FIX_WHEN = ['แก้ไขทันที', 'หลังการซ่อม'];
+
 const RISK_LEVELS = [
   { value: 'L', label: 'ต่ำ (Low)', bg: '#e6f4ea', fg: '#0a6e2c' },
   { value: 'M', label: 'ปานกลาง (Medium)', bg: '#fdebd5', fg: '#a04a00' },
@@ -44,6 +57,41 @@ function emptyApprovals() {
 // Legacy records (no .approvals or .approvals.legacy) are implicitly fully approved.
 function isLegacy(r) {
   return !r || !r.approvals || r.approvals.legacy === true;
+}
+// Sequence helpers (order of APPROVAL_ROLES is the order of approval).
+function stepStatus(r, key) { return (r && r.approvals && r.approvals[key] && r.approvals[key].status) || 'pending'; }
+// The role that must act before key is still pending (null = it is key's turn).
+function blockingRole(r, key) {
+  if (isLegacy(r)) return null;
+  for (const role of APPROVAL_ROLES) {
+    if (role.key === key) return null;
+    if (stepStatus(r, role.key) !== 'approved') return role;
+  }
+  return null;
+}
+// The next role whose turn it is (first one not yet approved), or null when all approved.
+function nextApprovalRole(r) {
+  if (isLegacy(r)) return null;
+  return APPROVAL_ROLES.find(role => stepStatus(r, role.key) !== 'approved') || null;
+}
+// Short lines describing what the approver assessed (shown in the timeline).
+function assessLines(key, slot) {
+  const a = (slot && slot.assess) || {};
+  const out = [];
+  const j = (x) => (Array.isArray(x) ? x.join(', ') : '');
+  if (key === 'deptManager' && a.riskNature && a.riskNature.length) out.push('ลักษณะความเสี่ยง: ' + a.riskNature.join(', '));
+  if (key === 'qaRisk') {
+    if (a.physical && a.physical.length) out.push('กายภาพ: ' + j(a.physical));
+    if (a.chemical && a.chemical.length) out.push('เคมี: ' + j(a.chemical) + (a.chemicalOther ? ' (' + a.chemicalOther + ')' : ''));
+    if (a.personnel && a.personnel.length) out.push('บุคคล: ' + j(a.personnel));
+    if (a.found) out.push('เหตุการณ์ที่อาจก่อการปนเปื้อน: ' + a.found + (a.detail ? ' — ' + a.detail : ''));
+    if (a.fixWhen || a.fixMethod) out.push('การแก้ไข: ' + [a.fixWhen, a.fixMethod].filter(Boolean).join(' · '));
+  }
+  if (key === 'safety') {
+    if (a.found) out.push('เหตุการณ์ที่อาจไม่ปลอดภัย: ' + a.found + (a.detail ? ' — ' + a.detail : ''));
+    if (a.fixWhen || a.fixMethod) out.push('การแก้ไข: ' + [a.fixWhen, a.fixMethod].filter(Boolean).join(' · '));
+  }
+  return out;
 }
 function isFullyApproved(r) {
   if (isLegacy(r)) return true;
@@ -125,7 +173,7 @@ const ApprovalTimeline = ({ request, light = false }) => {
               <span style={{
                 padding: '1px 8px', borderRadius: 999, background: chipBg, color: chipFg,
                 fontSize: 9.5, fontWeight: 700,
-              }}>{ {approved:'อนุมัติ', rejected:'ปฏิเสธ', pending:'รออนุมัติ'}[s] }</span>
+              }}>{ s === 'pending' && blockingRole(request, role.key) ? 'รอ ' + blockingRole(request, role.key).short + ' ก่อน' : {approved:'อนุมัติ', rejected:'ปฏิเสธ', pending:(nextApprovalRole(request) && nextApprovalRole(request).key === role.key ? 'ถึงคิวแล้ว' : 'รออนุมัติ')}[s] }</span>
             </div>
             <div style={{ fontSize: 12, fontWeight: 600, color: light ? '#1a1f2b' : 'var(--ink)' }}>
               {slot.name || '—'}
@@ -134,6 +182,9 @@ const ApprovalTimeline = ({ request, light = false }) => {
               {slot.date ? fmtDate(slot.date) : ''}
               {role.key === 'qaRisk' && slot.riskLevel && <span style={{ marginLeft: 6 }}> · Risk: {slot.riskLevel}</span>}
             </div>
+            {assessLines(role.key, slot).map((t, i) => (
+              <div key={i} style={{ fontSize: 10.5, color: light ? '#3a3f48' : 'var(--ink-dim)', marginTop: 3 }}>{t}</div>
+            ))}
             {slot.note && (
               <div style={{ fontSize: 10.5, color: light ? '#3a3f48' : 'var(--ink-dim)', marginTop: 4, fontStyle: 'italic' }}>
                 "{slot.note}"
@@ -151,8 +202,11 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
   // Restrict role choices to what the logged-in user can approve.
   // Admin sees all, no-one logged in sees none → dialog will tell them to log in.
   const allowed = window.allowedSteps ? window.allowedSteps(currentUser) : APPROVAL_ROLES.map(r => r.key);
-  const firstAllowed = APPROVAL_ROLES.find(r => allowed.includes(r.key) && (request.approvals?.[r.key]?.status || 'pending') === 'pending')
+  const firstAllowed = APPROVAL_ROLES.find(r => allowed.includes(r.key) && !blockingRole(request, r.key) && (request.approvals?.[r.key]?.status || 'pending') === 'pending')
+                     || APPROVAL_ROLES.find(r => allowed.includes(r.key) && !blockingRole(request, r.key))
                      || APPROVAL_ROLES.find(r => allowed.includes(r.key));
+  const emptyAssess = () => ({ riskNature: [], physical: [], chemical: [], chemicalOther: '', personnel: [], found: '', detail: '', fixWhen: '', fixMethod: '' });
+  const loadAssess = (e) => ({ ...emptyAssess(), ...((e && e.assess) || {}) });
   const [roleKey, setRoleKey] = React.useState(firstAllowed?.key || APPROVAL_ROLES[0].key);
 
   const existing = (request.approvals && request.approvals[roleKey]) || {};
@@ -164,6 +218,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
     goldenRules: Array.isArray(existing.goldenRules) && existing.goldenRules.length === 10
       ? [...existing.goldenRules]
       : Array(10).fill(false),
+    assess: loadAssess(existing),
   }));
 
   // Re-sync form when role changes — auto-fill name from the logged-in user.
@@ -175,14 +230,41 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
       note: e.note || '',
       riskLevel: e.riskLevel || 'L',
       goldenRules: Array.isArray(e.goldenRules) && e.goldenRules.length === 10 ? [...e.goldenRules] : Array(10).fill(false),
+      assess: loadAssess(e),
     });
   }, [roleKey, request.id, currentUser?.username]);
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const setA = (k, v) => setForm(f => ({ ...f, assess: { ...f.assess, [k]: v } }));
+  // toggle one checkbox in a list; the "ไม่มี…" choices are exclusive
+  const toggleA = (k, opt) => setForm(f => {
+    const cur = f.assess[k] || [];
+    let next;
+    if (cur.includes(opt)) next = cur.filter(x => x !== opt);
+    else if (NONE_OPTS.includes(opt)) next = [opt];
+    else next = [...cur.filter(x => !NONE_OPTS.includes(x)), opt];
+    return { ...f, assess: { ...f.assess, [k]: next } };
+  });
 
   const submit = (decision) => {
+    const blocker = blockingRole(request, roleKey);
+    if (blocker) {
+      toast('warning', 'ต้องรอ ' + blocker.label + ' อนุมัติก่อน');
+      return;
+    }
     if (!form.name.trim()) {
       toast('warning', 'กรุณาระบุชื่อผู้อนุมัติ');
+      return;
+    }
+    const A = form.assess;
+    if (decision === 'approved' && roleKey === 'qaRisk') {
+      if (!A.physical.length || !A.chemical.length || !A.personnel.length || !A.found) {
+        toast('warning', 'กรุณาประเมินให้ครบ: กายภาพ เคมี บุคคล และเหตุการณ์ที่อาจก่อการปนเปื้อน (พบ/ไม่พบ)');
+        return;
+      }
+    }
+    if (decision === 'approved' && roleKey === 'safety' && !A.found) {
+      toast('warning', 'กรุณาเลือกเหตุการณ์ที่อาจก่อให้เกิดความไม่ปลอดภัย (พบ/ไม่พบ)');
       return;
     }
     const slot = {
@@ -190,7 +272,15 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
     };
     if (roleKey === 'qaRisk') slot.riskLevel = form.riskLevel;
     if (roleKey === 'safety') slot.goldenRules = [...form.goldenRules];
+    if (roleKey === 'deptManager') slot.assess = { riskNature: A.riskNature };
+    if (roleKey === 'qaRisk') slot.assess = { physical: A.physical, chemical: A.chemical, chemicalOther: A.chemicalOther.trim(), personnel: A.personnel, found: A.found, detail: A.detail.trim(), fixWhen: A.fixWhen, fixMethod: A.fixMethod.trim() };
+    if (roleKey === 'safety') slot.assess = { found: A.found, detail: A.detail.trim(), fixWhen: A.fixWhen, fixMethod: A.fixMethod.trim() };
     onSubmit(roleKey, slot);
+    if (decision === 'approved') {   // move on to the next step in the sequence (useful for admin, who can do every step)
+      const i = APPROVAL_ROLES.findIndex(r => r.key === roleKey);
+      const nx = APPROVAL_ROLES[i + 1];
+      if (nx && allowed.includes(nx.key)) setRoleKey(nx.key);
+    }
   };
 
   const role = APPROVAL_ROLES.find(r => r.key === roleKey);
@@ -218,7 +308,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
     );
   }
 
-  const isLockedRole = (key) => !allowed.includes(key);
+  const isLockedRole = (key) => !allowed.includes(key) || !!blockingRole(request, key);
 
   return (
     <Modal open={true} onClose={onClose}
@@ -244,6 +334,10 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
         </div>
         <div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }}>เลือกบทบาทที่อนุมัติ</div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--ink-dim)', marginBottom: 8 }}>
+            ลำดับอนุมัติ: ผจก.แผนก → QA ประเมินความเสี่ยง → Safety ประเมินความเสี่ยง → COO อนุมัติ
+            {nextApprovalRole(request) && <> · <b>ถึงคิว: {nextApprovalRole(request).label}</b></>}
+          </div>
           <div className="flex gap-2 flex-wrap">
             {APPROVAL_ROLES.map(r => {
               const s = request.approvals?.[r.key]?.status || 'pending';
@@ -254,7 +348,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
                         disabled={locked}
                         onClick={() => !locked && setRoleKey(r.key)}
                         className="btn btn-sm"
-                        title={locked ? 'บัญชีของคุณไม่มีสิทธิ์ขั้นนี้' : ''}
+                        title={!allowed.includes(r.key) ? 'บัญชีของคุณไม่มีสิทธิ์ขั้นนี้' : (blockingRole(request, r.key) ? 'ต้องรอ ' + blockingRole(request, r.key).label + ' ก่อน' : '')}
                         style={{
                           ...(active ? { background: r.accent, color: '#fff', border: 'none' } : {}),
                           ...(locked ? { opacity: 0.4, cursor: 'not-allowed' } : {}),
@@ -277,6 +371,89 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
             <input type="date" className="input" value={form.date} onChange={e => set('date', e.target.value)} />
           </Field>
         </div>
+
+        {roleKey === 'deptManager' && (
+          <Field label="1. ลักษณะความเสี่ยง (เลือกได้มากกว่า 1)">
+            <div className="glass-soft rounded-xl p-3 flex flex-col gap-2">
+              {RISK_NATURE.map(o => (
+                <label key={o.v} className="flex items-start gap-2 cursor-pointer">
+                  <input type="checkbox" checked={form.assess.riskNature.includes(o.v)}
+                         onChange={() => toggleA('riskNature', o.v)} style={{ marginTop: 3, accentColor: '#34e3a5' }} />
+                  <span style={{ fontSize: '0.85rem', lineHeight: 1.4 }}>{o.label}</span>
+                </label>
+              ))}
+            </div>
+          </Field>
+        )}
+
+        {roleKey === 'qaRisk' && (
+          <div className="flex flex-col gap-4">
+            {[['2. การป้องกันการปนเปื้อนทางด้านกายภาพ', 'physical', PHYSICAL_OPTS],
+              ['3. การป้องกันการปนเปื้อนทางด้านเคมี (มีการใช้สารเคมี)', 'chemical', CHEMICAL_OPTS],
+              ['4. การป้องกันด้านบุคคล', 'personnel', PERSONNEL_OPTS]].map(([label, k, opts]) => (
+              <Field key={k} label={label} required>
+                <div className="glass-soft rounded-xl p-3 flex flex-col gap-2">
+                  {opts.map(o => (
+                    <label key={o} className="flex items-start gap-2 cursor-pointer">
+                      <input type="checkbox" checked={form.assess[k].includes(o)} onChange={() => toggleA(k, o)}
+                             style={{ marginTop: 3, accentColor: '#34e3a5' }} />
+                      <span style={{ fontSize: '0.85rem', lineHeight: 1.4 }}>{o}</span>
+                    </label>
+                  ))}
+                  {k === 'chemical' && form.assess.chemical.includes('สารเคมีอื่นๆ') && (
+                    <input className="input" placeholder="ระบุสารเคมีอื่นๆ" value={form.assess.chemicalOther}
+                           onChange={e => setA('chemicalOther', e.target.value)} />
+                  )}
+                </div>
+              </Field>
+            ))}
+            <Field label="5. เหตุการณ์ที่อาจก่อให้เกิดการปนเปื้อนในระหว่างการซ่อม" required>
+              <div className="flex gap-2 mb-2">
+                {['พบ', 'ไม่พบ'].map(o => (
+                  <button key={o} type="button" className="btn btn-sm" onClick={() => setA('found', o)}
+                          style={form.assess.found === o ? { background: o === 'พบ' ? '#b3173f' : '#0a6e2c', color: '#fff', border: 'none' } : {}}>{o}</button>
+                ))}
+              </div>
+              <textarea className="textarea" style={{ minHeight: 50 }} placeholder="รายละเอียดเหตุการณ์ที่พบ (ถ้ามี)"
+                        value={form.assess.detail} onChange={e => setA('detail', e.target.value)} />
+            </Field>
+            <Field label="6. ตรวจสอบ / แก้ไขสิ่งที่พบ">
+              <div className="flex gap-2 mb-2">
+                {FIX_WHEN.map(o => (
+                  <button key={o} type="button" className="btn btn-sm" onClick={() => setA('fixWhen', form.assess.fixWhen === o ? '' : o)}
+                          style={form.assess.fixWhen === o ? { background: '#6c8cff', color: '#fff', border: 'none' } : {}}>{o}</button>
+                ))}
+              </div>
+              <input className="input" placeholder="วิธีการแก้ไข" value={form.assess.fixMethod}
+                     onChange={e => setA('fixMethod', e.target.value)} />
+            </Field>
+          </div>
+        )}
+
+        {roleKey === 'safety' && (
+          <div className="flex flex-col gap-4">
+            <Field label="5. เหตุการณ์ที่อาจก่อให้เกิดความไม่ปลอดภัยต่อผู้ปฏิบัติงาน" required>
+              <div className="flex gap-2 mb-2">
+                {['พบ', 'ไม่พบ'].map(o => (
+                  <button key={o} type="button" className="btn btn-sm" onClick={() => setA('found', o)}
+                          style={form.assess.found === o ? { background: o === 'พบ' ? '#b3173f' : '#0a6e2c', color: '#fff', border: 'none' } : {}}>{o}</button>
+                ))}
+              </div>
+              <textarea className="textarea" style={{ minHeight: 50 }} placeholder="รายละเอียดเหตุการณ์ที่พบ (ถ้ามี)"
+                        value={form.assess.detail} onChange={e => setA('detail', e.target.value)} />
+            </Field>
+            <Field label="6. ตรวจสอบ / แก้ไขสิ่งที่พบ">
+              <div className="flex gap-2 mb-2">
+                {FIX_WHEN.map(o => (
+                  <button key={o} type="button" className="btn btn-sm" onClick={() => setA('fixWhen', form.assess.fixWhen === o ? '' : o)}
+                          style={form.assess.fixWhen === o ? { background: '#6c8cff', color: '#fff', border: 'none' } : {}}>{o}</button>
+                ))}
+              </div>
+              <input className="input" placeholder="วิธีการแก้ไข" value={form.assess.fixMethod}
+                     onChange={e => setA('fixMethod', e.target.value)} />
+            </Field>
+          </div>
+        )}
 
         {roleKey === 'qaRisk' && (
           <Field label="ระดับความเสี่ยง">
@@ -344,7 +521,7 @@ function applyApproval(request, roleKey, slot) {
 
 // Export to window globals
 Object.assign(window, {
-  GOLDEN_RULES, APPROVAL_ROLES, RISK_LEVELS,
+  GOLDEN_RULES, APPROVAL_ROLES, RISK_LEVELS, blockingRole, nextApprovalRole,
   emptyApprovals, isLegacy, isFullyApproved, isRejected, approvalProgress,
   ApprovalDots, ApprovalTimeline, ApprovalDialog, applyApproval,
 });
