@@ -121,7 +121,7 @@
   // App was closed and opened by tapping a notification: ?req=<id>
   try {
     const q = new URLSearchParams(location.search).get('req');
-    if (q) { history.replaceState(null, '', location.pathname); setTimeout(() => window.dispatchEvent(new window.CustomEvent('mifs:open-req', { detail: { id: q } })), 2500); }
+    if (q) { localStorage.setItem('mifs.track.open', q); history.replaceState(null, '', location.pathname); }   // the app opens it as soon as it has started
   } catch (e) {}
   if (supported() && load(FLAG, false)) setTimeout(() => navigator.serviceWorker.register('sw.js').catch(() => {}), 3000);
 })();
