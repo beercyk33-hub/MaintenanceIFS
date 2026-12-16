@@ -16,6 +16,7 @@ const SITE = process.env.SITE_URL || 'https://maintenance-ifs.netlify.app/';
 const SUBJECT = process.env.VAPID_SUBJECT || SITE;       // a https:// URL or mailto: address
 const FRESH_MS = 30 * 60 * 1000;           // a change older than this is not announced
 const APPR = { deptManager: 'ผู้จัดการแผนก', qaRisk: 'QA', safety: 'Safety', coo: 'COO' };
+const NEXT = { deptManager: 'QA', qaRisk: 'Safety', safety: 'COO' };   // approval order
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const unb64u = (s) => Buffer.from(String(s), 'base64url');
@@ -105,7 +106,7 @@ export function buildMessage(ev, row) {
     case 'new':    return { title: 'ใบแจ้งซ่อมใหม่ ' + id, body: what + sym + (row.urgency ? ' (' + row.urgency + ')' : '') };
     case 'status': return { title: id + ' เปลี่ยนสถานะ', body: (what ? what + ' → ' : '') + (row.status || '') };
     case 'assign': return { title: id + ' มอบหมายงาน', body: 'ผู้รับผิดชอบ: ' + (row.assignee || '-') };
-    case 'approve': return { title: id + ' · ' + APPR[ev.k] + ' อนุมัติแล้ว', body: what };
+    case 'approve': return { title: id + ' · ' + APPR[ev.k] + ' อนุมัติแล้ว', body: what + (NEXT[ev.k] ? ' · ส่งต่อให้ ' + NEXT[ev.k] + ' ประเมิน/อนุมัติ' : '') };
     case 'reject': return { title: id + ' · ' + APPR[ev.k] + ' ไม่อนุมัติ', body: what };
     case 'record': return { title: 'บันทึกการซ่อม ' + id, body: what };
     default: return null;
