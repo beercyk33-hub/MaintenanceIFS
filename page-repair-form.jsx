@@ -166,6 +166,7 @@ function RepairFormSheet({ request, history, onClose }) {
   const solutionText = [h.solution, h.detail && h.detail !== h.solution ? h.detail : '', h.parts ? 'อะไหล่: ' + h.parts : '']
     .filter(Boolean).join('\n');
   const requestCause = r.cause || h.cause || '';
+  const qaGolden = (ap.qaRisk && ap.qaRisk.assess && ap.qaRisk.assess.golden) || '';   // chosen by QA: จำเป็น / ไม่จำเป็น
   const goldenNeeded = !!(ap.safety && Array.isArray(ap.safety.goldenRules) && ap.safety.goldenRules.some(Boolean));
   const cooRejected = slot('coo').status === 'rejected';
   const timeText = (d, t) => [d ? fmtN(d) : '', t || ''].filter(Boolean).join(' เวลา ');
@@ -300,7 +301,7 @@ function RepairFormSheet({ request, history, onClose }) {
                 <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', rowGap: 6, alignItems: 'center' }}>
                   <b>10 GOLDEN RULES</b>
                   <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
-                    <Check on={goldenNeeded}>จำเป็น</Check><Check on={approved('safety') && !goldenNeeded}>ไม่จำเป็น</Check>
+                    <Check on={qaGolden ? qaGolden === 'จำเป็น' : goldenNeeded}>จำเป็น</Check><Check on={qaGolden ? qaGolden === 'ไม่จำเป็น' : (approved('safety') && !goldenNeeded)}>ไม่จำเป็น</Check>
                     <span style={{ marginLeft: 8 }}>QA : <Fill w={110}>{sig('qaRisk').name}</Fill></span>
                     {slot('qaRisk').riskLevel && <span style={{ marginLeft: 6 }}>(ความเสี่ยง {slot('qaRisk').riskLevel})</span>}
                     <span style={{ marginLeft: 'auto' }}>วันที่ <Fill w={80}>{fmtN(sig('qaRisk').date)}</Fill></span>
