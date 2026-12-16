@@ -23,7 +23,6 @@ const NAV = [
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
   { key: 'assign',       label: 'มอบหมายงานช่าง',     icon: 'user',     adminOnly: true },
   { key: 'myjobs',       label: 'งานที่ได้รับมอบหมาย', icon: 'user',     roles: ['Maintenance', 'Admin'] },
-  { key: 'repair-rec',   label: 'บันทึกการซ่อม',     icon: 'edit'      },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar'  },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
   { key: 'reports',      label: 'รายงาน & สถิติ',     icon: 'chart'     },
@@ -351,7 +350,7 @@ function App() {
     case 'machines':     page = <window.PageMachines {...props} />; break;
     case 'repair-new':   page = <window.PageRepairRequest {...props} />; break;
     case 'repair-track': page = <window.PageRepairTracking {...props} />; break;
-    case 'repair-rec':   page = <window.PageRepairRecord {...props} />; break;
+    case 'repair-rec':   page = <window.PageMyJobs {...props} />; break; // เมนูบันทึกการซ่อมเดิมย้ายมาเป็น "ปิดใบแจ้งซ่อม" ในหน้างานที่ได้รับมอบหมาย
     case 'pm':           page = <window.PagePM {...props} />; break;
     case 'history':      page = <window.PageMachineHistory {...props} />; break;
     case 'reports':      page = <window.PageReports {...props} />; break;
