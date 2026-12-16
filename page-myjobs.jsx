@@ -4,8 +4,13 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
   const isAdmin = role === 'Admin';
   const techNames = (db.technicians || []).map(t => t && t.name).filter(Boolean);
   const uname = currentUser ? String(currentUser.name || '').trim() : '';
+  const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').trim();
+  const first = (x) => strip(x).split(/\s+/)[0];
   const mine = uname
-    ? (techNames.find(n => n === uname) || techNames.find(n => uname.includes(n) || n.includes(uname)) || '')
+    ? (techNames.find(n => n === uname)
+        || techNames.find(n => first(n) && first(n) === first(uname))
+        || techNames.find(n => strip(n) && strip(uname) && (strip(uname).includes(strip(n)) || strip(n).includes(strip(uname))))
+        || '')
     : '';
   const [viewAs, setViewAs] = React.useState('');
   const me = isAdmin ? (viewAs || mine || techNames[0] || '') : mine;
