@@ -10,6 +10,7 @@
   const SNAP_KEY = 'mifs.notify.snap.v1';
   const MAX = 60;
   const APPR = { deptManager: 'ผู้จัดการแผนก', qaRisk: 'QA', safety: 'Safety', coo: 'COO' };
+  const NEXT = { deptManager: 'QA', qaRisk: 'Safety', safety: 'COO' };   // approval order
 
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -51,7 +52,8 @@
       for (const k of Object.keys(APPR)) {
         if (p.ap[k] !== c.ap[k] && (c.ap[k] === 'approved' || c.ap[k] === 'rejected')) {
           ev.push({ type: c.ap[k] === 'approved' ? 'approve' : 'reject', reqId: id, k,
-            title: id + ' · ' + APPR[k] + (c.ap[k] === 'approved' ? ' อนุมัติแล้ว' : ' ไม่อนุมัติ'), text: [r.machineId, r.machineName].filter(Boolean).join(' ') });
+            title: id + ' · ' + APPR[k] + (c.ap[k] === 'approved' ? ' อนุมัติแล้ว' : ' ไม่อนุมัติ'),
+            text: [r.machineId, r.machineName].filter(Boolean).join(' ') + (c.ap[k] === 'approved' && NEXT[k] ? ' · ส่งต่อให้ ' + NEXT[k] + ' ประเมิน/อนุมัติ' : '') });
         }
       }
     }
