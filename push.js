@@ -116,7 +116,12 @@
   setInterval(kick, 15000);
 
   if (supported()) navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data && e.data.type === 'open-track') window.dispatchEvent(new CustomEvent('mifs:open-track'));
+    if (e.data && e.data.type === 'open-req') window.dispatchEvent(new window.CustomEvent('mifs:open-req', { detail: { id: e.data.reqId } }));
   });
+  // App was closed and opened by tapping a notification: ?req=<id>
+  try {
+    const q = new URLSearchParams(location.search).get('req');
+    if (q) { history.replaceState(null, '', location.pathname); setTimeout(() => window.dispatchEvent(new window.CustomEvent('mifs:open-req', { detail: { id: q } })), 2500); }
+  } catch (e) {}
   if (supported() && load(FLAG, false)) setTimeout(() => navigator.serviceWorker.register('sw.js').catch(() => {}), 3000);
 })();
