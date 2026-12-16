@@ -403,5 +403,24 @@ window.App = App;
   const el = document.getElementById('root');
   if (!el) { setTimeout(mount, 30); return; }
   const root = ReactDOM.createRoot(el);
-  root.render(<App />);
+  // Show the real error on screen (instead of a blank page) if the app crashes while rendering.
+  class Boundary extends React.Component {
+    constructor(p) { super(p); this.state = { err: null }; }
+    static getDerivedStateFromError(err) { return { err }; }
+    componentDidCatch(err, info) { try { console.error(err, info && info.componentStack); } catch (e) {} }
+    render() {
+      if (!this.state.err) return this.props.children;
+      const e = this.state.err;
+      const stack = String((e && e.stack) || '').split('\n').slice(0, 4).join(' | ');
+      return (
+        <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', color: '#fff' }}>
+          <div style={{ fontSize: '1.1rem', fontWeight: 700 }}>แอปเกิดข้อผิดพลาด</div>
+          <div style={{ fontSize: '.8rem', opacity: .85, maxWidth: 520, wordBreak: 'break-word' }}>{String((e && e.message) || e)}</div>
+          <div style={{ fontSize: '.65rem', opacity: .6, maxWidth: 520, wordBreak: 'break-word' }}>{stack}</div>
+          <button onClick={() => location.reload()} style={{ padding: '10px 22px', borderRadius: 12, border: 0, background: '#38e0ff', color: '#06203a', fontWeight: 700 }}>โหลดใหม่</button>
+        </div>
+      );
+    }
+  }
+  root.render(<Boundary><App /></Boundary>);
 })();
