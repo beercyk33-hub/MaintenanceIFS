@@ -4,6 +4,8 @@
 // detail, form-sheet) live on the drill-down page.
 
 function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
+  // ช่างซ่อมบำรุง: ดูได้อย่างเดียว (ทำงานจากเมนู "งานของฉัน")
+  const ro = !!currentUser && currentUser.role === 'Maintenance';
   const [selectedStatus, setSelectedStatus] = React.useState(null);
   const [q, setQ] = React.useState('');
   const [detail, setDetail] = React.useState(null);
@@ -122,9 +124,9 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
             <div style={{ minWidth: 200, flex: '1 1 200px', maxWidth: 320 }}>
               <SearchInput value={q} onChange={setQ} placeholder="ค้นหา..." />
             </div>
-            <button className="btn btn-primary btn-sm" onClick={() => nav('repair-new')}>
+            {!ro && (<button className="btn btn-primary btn-sm" onClick={() => nav('repair-new')}>
               <Icon name="plus" size={13} /> แจ้งใหม่
-            </button>
+            </button>)}
           </div>
         </div>
 
@@ -182,7 +184,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                             <button className="btn btn-ghost btn-sm" title="รายละเอียด" onClick={() => setDetail(r)}>
                               <Icon name="eye" size={13} />
                             </button>
-                            {window.awaitingApproval(r) && (
+                            {window.awaitingApproval(r) && !ro && (
                               <button className="btn btn-sm"
                                       title={currentUser ? 'อนุมัติ' : 'เข้าสู่ระบบเพื่ออนุมัติ'}
                                       onClick={() => {
@@ -193,10 +195,10 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                                 <Icon name="check" size={13} />
                               </button>
                             )}
-                            <button className="btn btn-ghost btn-sm" title="แก้ไขสถานะ" onClick={() => updateStatus(r)}>
+                            {!ro && (<button className="btn btn-ghost btn-sm" title="แก้ไขสถานะ" onClick={() => updateStatus(r)}>
                               <Icon name="edit" size={13} />
-                            </button>
-                            {r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก' && r.status !== 'ถูกปฏิเสธ' && window.isFullyApproved(r) && (
+                            </button>)}
+                            {r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก' && r.status !== 'ถูกปฏิเสธ' && window.isFullyApproved(r) && !ro && (
                               <button className="btn btn-good btn-sm" title="ปิดงาน" onClick={() => closeWork(r)}>
                                 <Icon name="check" size={13} />
                               </button>
@@ -222,9 +224,9 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                    <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                      <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                    </button>
-                   <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
+                   {!ro && <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
                      <Icon name="edit" size={14} /> บันทึกประวัติการซ่อม
-                   </button>
+                   </button>}
                  </>
                }>
           {detail && <RepairDetail r={detail} db={db} />}
@@ -264,9 +266,9 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
           <div style={{ fontSize: '0.86rem', color: 'var(--ink-dim)' }}>เลือกสถานะเพื่อดูรายการใบแจ้งซ่อม · ทั้งหมด {total} รายการ</div>
         </div>
         <div className="flex-1" />
-        <button className="btn btn-primary btn-sm" onClick={() => nav('repair-new')}>
+        {!ro && (<button className="btn btn-primary btn-sm" onClick={() => nav('repair-new')}>
           <Icon name="plus" size={13} /> แจ้งใหม่
-        </button>
+        </button>)}
       </div>
 
       <div className="p-5">
@@ -338,9 +340,9 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                  <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                    <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                  </button>
-                 <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
+                 {!ro && <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
                    <Icon name="edit" size={14} /> บันทึกประวัติการซ่อม
-                 </button>
+                 </button>}
                </>
              }>
         {detail && <RepairDetail r={detail} db={db} />}
