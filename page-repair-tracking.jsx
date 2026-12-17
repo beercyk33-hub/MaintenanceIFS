@@ -22,9 +22,11 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
 
   // Status definitions with colour theme + icon.
   const STATUSES = [
-    { key: 'รออนุมัติ',       icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'รออนุมัติจาก ผจก./QA/Safety/COO' },
+    { key: 'รอมอบหมาย',       icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'แจ้งซ่อมแล้ว รอแอดมิน Eng มอบหมายช่าง' },
+    { key: 'รอประเมิน',       icon: 'user',     accent: '#8ad6ff', tint: 'rgba(138,214,255,0.14)', border: 'rgba(138,214,255,0.34)', desc: 'มอบหมายช่างแล้ว รอช่างตรวจเช็คและประเมินแนวทางซ่อม' },
+    { key: 'รออนุมัติ',       icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'ช่างประเมินแล้ว รอ QA/Safety ประเมินความเสี่ยงและอนุมัติ' },
     { key: 'ถูกปฏิเสธ',       icon: 'close',    accent: '#ff5a7a', tint: 'rgba(255,90,122,0.14)',  border: 'rgba(255,90,122,0.34)',  desc: 'ปฏิเสธจากผู้อนุมัติคนใดคนหนึ่ง' },
-    { key: 'รอรับงาน',        icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'อนุมัติครบ พร้อมให้ช่างรับงาน' },
+    { key: 'รอรับงาน',        icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'QA/Safety อนุมัติแล้ว รอช่างเข้าซ่อม' },
     { key: 'กำลังดำเนินการ',  icon: 'bolt',     accent: '#6cb8ff', tint: 'rgba(108,184,255,0.14)', border: 'rgba(108,184,255,0.34)', desc: 'ช่างกำลังซ่อมอยู่' },
     { key: 'รออะไหล่',        icon: 'calendar', accent: '#ff9e4b', tint: 'rgba(255,158,75,0.14)',  border: 'rgba(255,158,75,0.34)',  desc: 'รออะไหล่/รอผู้รับจ้างภายนอก' },
     { key: 'ซ่อมเสร็จ',       icon: 'check',    accent: '#34e3a5', tint: 'rgba(52,227,165,0.14)',  border: 'rgba(52,227,165,0.34)',  desc: 'งานปิดสมบูรณ์ มีบันทึกการซ่อม' },
@@ -180,7 +182,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                             <button className="btn btn-ghost btn-sm" title="รายละเอียด" onClick={() => setDetail(r)}>
                               <Icon name="eye" size={13} />
                             </button>
-                            {!window.isFullyApproved(r) && !window.isRejected(r) && (
+                            {window.awaitingApproval(r) && (
                               <button className="btn btn-sm"
                                       title={currentUser ? 'อนุมัติ' : 'เข้าสู่ระบบเพื่ออนุมัติ'}
                                       onClick={() => {
@@ -379,6 +381,9 @@ function RepairDetail({ r, db }) {
         <TrackDetailField label="ประเภทงาน" value={({ machine: 'เครื่องจักร', equipment: 'อุปกรณ์', area: 'พื้นที่', other: 'อื่นๆ' })[r.targetType || 'machine'] || 'เครื่องจักร'} />
         <TrackDetailField label="แผนกผู้แจ้ง" value={r.department || '-'} />
         <TrackDetailField label="ผู้รับผิดชอบงาน" value={r.assignee || 'ยังไม่มอบหมาย'} />
+        {r.repairDecision && <TrackDetailField label="ช่างประเมินว่า" value={r.repairDecision} />}
+        {r.techMethods && r.techMethods.length > 0 && <TrackDetailField label="แนวทางการซ่อม" value={r.techMethods.join(', ') + (r.contractor ? ' (ผู้รับเหมา: ' + r.contractor + ')' : '')} />}
+        {r.eta && <TrackDetailField label="คาดว่าจะแล้วเสร็จ" value={fmtDate(r.eta)} />}
       </div>
       <div className="glass-soft rounded-2xl p-4">
         <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600 }}>{({ machine: 'เครื่องจักร', equipment: 'อุปกรณ์', area: 'พื้นที่', other: 'อื่นๆ' })[r.targetType || 'machine'] || 'เครื่องจักร'}</div>
