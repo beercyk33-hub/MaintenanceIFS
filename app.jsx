@@ -24,7 +24,7 @@ const REPORTER_MENU = ['repair-new', 'dashboard', 'history', 'repair-track', 'ma
 function deptAreas(dept) {
   const d = String(dept || '').toLowerCase().replace(/\s+/g, '');
   if (!d) return null;
-  if (/ผลิต|production|prp|prc|prb|uht/.test(d)) return ['PRP', 'PRC', 'PRB', 'UHT'];
+  if (/ผลิต|production|prp|prc|prb|uht|(^|[^a-z])pd([^a-z]|$)/.test(d)) return ['PRP', 'PRC', 'PRB', 'UHT'];
   if (/wh|คลัง|warehouse/.test(d)) return ['WH'];
   if (/qa|qc|คุณภาพ|quality/.test(d)) return ['QC', 'QA'];
   if (/hr|บุคคล/.test(d)) return ['HR'];
@@ -391,7 +391,9 @@ function App() {
   // ช่างซ่อมบำรุงเปิดได้เฉพาะเมนูของช่าง — หน้าอื่นพาไป "งานของฉัน"
   const techBlocked = !!currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(route);
   const repBlocked = !!currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(route);
-  const viewDb = scopeDb(db, reporterAreas(currentUser, db));
+  const repAreas = reporterAreas(currentUser, db);
+  window.__reporterAreas = repAreas;
+  const viewDb = scopeDb(db, repAreas);
   const props = { db: viewDb, setDb: setDbAndSave, nav: setRoute, conn, currentUser, requestLogin };
   let page = null;
   switch (techBlocked ? 'mywork' : repBlocked ? 'repair-new' : route) {
