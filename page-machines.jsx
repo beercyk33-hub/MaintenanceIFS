@@ -1,5 +1,7 @@
 // Machines page (รายการเครื่องจักร, จัดกลุ่มตามพื้นที่)
-function PageMachines({ db, setDb, nav }) {
+function PageMachines({ db, setDb, nav, currentUser }) {
+  // ช่างซ่อมบำรุง: ดูได้อย่างเดียว ไม่เพิ่ม/แก้ไข/ลบเครื่องจักร
+  const ro = !!currentUser && currentUser.role === 'Maintenance';
   const [tab, setTab] = React.useState('ALL');
   const [q, setQ] = React.useState('');
 
@@ -99,7 +101,7 @@ function PageMachines({ db, setDb, nav }) {
           <div style={{ minWidth: 260, flex: '1 1 220px', maxWidth: 360 }}>
             <SearchInput value={q} onChange={setQ} placeholder="ค้นหารหัส, ชื่อ, สถานที่..." />
           </div>
-          <button className="btn btn-primary" onClick={addMachine}><Icon name="plus" size={14} /> เพิ่มเครื่องจักร</button>
+          {!ro && <button className="btn btn-primary" onClick={addMachine}><Icon name="plus" size={14} /> เพิ่มเครื่องจักร</button>}
         </div>
 
         <div className="px-5 pb-3 flex gap-2 flex-wrap" style={{ borderBottom: '1px solid var(--line)' }}>
@@ -145,12 +147,12 @@ function PageMachines({ db, setDb, nav }) {
                       <button className="btn btn-ghost btn-sm" title="ดูประวัติ" onClick={() => { nav('history'); localStorage.setItem('mifs.history.focus', m.id); }}>
                         <Icon name="eye" size={13} />
                       </button>
-                      <button className="btn btn-ghost btn-sm" title="แก้ไข" onClick={() => editMachine(m)}>
+                      {!ro && (<button className="btn btn-ghost btn-sm" title="แก้ไข" onClick={() => editMachine(m)}>
                         <Icon name="edit" size={13} />
-                      </button>
-                      <button className="btn btn-ghost btn-sm" title="ลบ" onClick={() => removeMachine(m)}>
+                      </button>)}
+                      {!ro && (<button className="btn btn-ghost btn-sm" title="ลบ" onClick={() => removeMachine(m)}>
                         <Icon name="trash" size={13} />
-                      </button>
+                      </button>)}
                     </div>
                   </td>
                 </tr>
