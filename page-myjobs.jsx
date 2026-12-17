@@ -1,6 +1,6 @@
 // งานที่ได้รับมอบหมาย — ช่างแต่ละคนเห็นเฉพาะงานของตัวเอง (Admin เลือกดูแทนช่างได้)
 // รับงาน → ลงสถานะ/รายละเอียด (กด "อัพเดทสถานะ" แล้วยืนยันจึงบันทึก) → ปิดใบแจ้งซ่อม (ฟอร์มเดียวกับบันทึกการซ่อม)
-function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
+function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName }) {
   const role = currentUser && currentUser.role;
   const isAdmin = role === 'Admin';
   // รายชื่อช่าง = ผู้ใช้ที่ลงทะเบียนด้วยบทบาท "ช่างซ่อมบำรุง" (ถ้ายังไม่มี ใช้ตารางช่างเดิม)
@@ -13,7 +13,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
   const first = (x) => strip(x).split(/\s+/)[0];
   const same = (a, b) => !!a && !!b && (a === b || (first(a) && first(a) === first(b)));
   const [viewAs, setViewAs] = React.useState('');
-  const me = isAdmin ? (viewAs || techNames[0] || '') : uname;
+  const me = asName ? asName : (isAdmin ? (viewAs || techNames[0] || '') : uname);
   const [drafts, setDrafts] = React.useState({});
   const [closing, setClosing] = React.useState(null); // { r, form }
   const [saving, setSaving] = React.useState(false);
@@ -52,7 +52,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
     );
   }
 
-  const reqs = (db.repairRequests || []).filter(r => r && same(r.assignee, me));
+  const reqs = (db.repairRequests || []).filter(r => r && same(r.assignee, me) && (!onlyId || r.id === onlyId));
   const open = (st) => reqs.filter(r => r.status === st);
   const done = reqs.filter(r => r.status === 'ซ่อมเสร็จ').slice(-10).reverse();
 
@@ -373,7 +373,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
     );
   };
 
-  const section = (title, list, emptyText) => (
+  const section = (title, list, emptyText) => (onlyId && list.length === 0) ? null : (
     <Card title={title + ' (' + list.length + ')'}>
       {list.length === 0
         ? <div style={{ color: 'var(--ink-faint)' }}>{emptyText}</div>
@@ -386,6 +386,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {!onlyId && (
       <Card title={isAdmin ? 'งานที่ได้รับมอบหมาย (ดูแทนช่าง)' : 'งานที่ได้รับมอบหมายของฉัน'}
             action={isAdmin ? (
               <select className="select" value={me} onChange={e => setViewAs(e.target.value)}>
@@ -405,6 +406,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
           </div>
         )}
       </Card>
+      )}
       {me && section('รอประเมิน / ต้องแก้ไข', [...open('รอประเมิน'), ...open('ถูกปฏิเสธ')], 'ไม่มีงานรอประเมิน')}
       {me && section('ส่ง QA / Safety แล้ว (รออนุมัติ)', open('รออนุมัติ'), 'ไม่มีงานที่รออนุมัติ')}
       {me && section('อนุมัติแล้ว รอรับงาน', open('รอรับงาน'), 'ไม่มีงานใหม่')}
