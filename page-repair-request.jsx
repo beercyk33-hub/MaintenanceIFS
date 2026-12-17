@@ -239,37 +239,9 @@ function PageRepairRequest({ db, setDb, nav }) {
             </Field>
           </div>
 
-          <div style={{ gridColumn: '1/-1' }}>
-            <Field label="รายละเอียดการซ่อม (แนวทางที่เสนอ)">
-              <div className="flex flex-wrap gap-x-6 gap-y-2 items-center">
-                {['ในพื้นที่', 'Workshop', 'ส่งภายนอก', 'เปลี่ยน Part', 'ปรับแต่ง', 'Modify'].map(v => <CheckItem key={v} field="repairMethods" value={v} />)}
-                {(form.repairMethods || []).includes('ส่งภายนอก') && (
-                  <input className="input" style={{ maxWidth: 220 }} value={form.repairOutside}
-                         onChange={e => set('repairOutside', e.target.value)} placeholder="ส่งซ่อมที่ไหน" />
-                )}
-              </div>
-            </Field>
-          </div>
-          <Field label="LOCKOUT-TAGOUT">
-            <select className="select" value={form.lockout} onChange={e => set('lockout', e.target.value)}>
-              <option value="">— ยังไม่ระบุ —</option>
-              <option>จำเป็น</option>
-              <option>ไม่จำเป็น</option>
-            </select>
-          </Field>
-          <Field label="รายละเอียดอื่นๆ ของการซ่อม">
-            <input className="input" value={form.repairOther} onChange={e => set('repairOther', e.target.value)} />
-          </Field>
-
           <Field label="ระดับความเร่งด่วน">
             <select className="select" value={form.urgency} onChange={e => set('urgency', e.target.value)}>
               {['ต่ำ','ปานกลาง','สูง','ฉุกเฉิน'].map(s => <option key={s}>{s}</option>)}
-            </select>
-          </Field>
-          <Field label="ผู้รับผิดชอบงานซ่อม (เสนอ)">
-            <select className="select" value={form.assignee} onChange={e => set('assignee', e.target.value)}>
-              <option value="">— ยังไม่ระบุ —</option>
-              {db.technicians.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
             </select>
           </Field>
           <div className="rounded-xl px-4 py-3" style={{
