@@ -1,5 +1,9 @@
 // ส่วนแอดมิน — page-admin.jsx
 function PageAdmin({ db, setDb, nav }) {
+  // ช่างซ่อมบำรุง + ผู้ใช้งาน(บทบาทช่าง) = ข้อมูลชุดเดียวกัน (ใช้ชื่อตามบัญชี)
+  React.useEffect(() => {
+    if (window.reconcileTechnicians && window.reconcileTechnicians(db)) setDb(prev => window.reconcileTechnicians(prev) || prev);
+  }, [db.users, db.technicians]);
   const [tab, setTab] = React.useState('general');
 
   const pendingCount = (db.users || []).filter(u => u.status === 'pending').length;
@@ -492,6 +496,7 @@ function AdminTechnicians({ db, setDb }) {
                     <div className="flex items-center gap-1 mt-0.5" style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
                       📞 {t.phone || '—'}
                     </div>
+                    {t.username && <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>บัญชี: {t.username}</div>}
                   </div>
                   <div className="flex flex-col gap-1">
                     <button className="btn btn-ghost btn-sm" title="แก้ไข" onClick={() => openEditor(t)}>
