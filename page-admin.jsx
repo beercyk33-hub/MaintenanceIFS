@@ -197,6 +197,10 @@ function AdminUsers({ db, setDb }) {
     if (ok) toast('success', 'ไม่อนุมัติ ' + u.name);
   };
 
+  // แผนก: ใช้กำหนดว่าผู้แจ้งซ่อมเห็นพื้นที่ไหน (PD = PRP PRC PRB UHT)
+  const DEPTS = ['PD (ฝ่ายผลิต)', 'WH', 'QA/QC', 'HR', 'R&D', 'ACC', 'Office', 'Safety', 'ENV', 'Eng'];
+  const deptOpts = (cur) => '<option value="">— ไม่ระบุ —</option>' + [...DEPTS, ...(cur && !DEPTS.includes(cur) ? [cur] : [])]
+    .map(x => '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + x + '</option>').join('');
   const add = async () => {
     const r = await window.Swal.fire({
       title: 'เพิ่มผู้ใช้',
@@ -204,7 +208,8 @@ function AdminUsers({ db, setDb }) {
         '<input id="u-username" class="swal2-input" placeholder="Username"/>' +
         '<input id="u-name" class="swal2-input" placeholder="ชื่อ-สกุล"/>' +
         '<input id="u-password" type="password" class="swal2-input" placeholder="Password (อย่างน้อย 6 ตัว)"/>' +
-        '<select id="u-role" class="swal2-select">' + ROLES.map(x => `<option value="${x}">${roleLabel(x)}</option>`).join('') + '</select>',
+        '<select id="u-role" class="swal2-select">' + ROLES.map(x => `<option value="${x}">${roleLabel(x)}</option>`).join('') + '</select>' +
+        '<select id="u-dept" class="swal2-select">' + deptOpts('') + '</select>',
       showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก',
       focusConfirm: false,
       preConfirm: () => {
@@ -216,7 +221,7 @@ function AdminUsers({ db, setDb }) {
         if (!/^[a-z0-9_.]{4,20}$/.test(un)) { window.Swal.showValidationMessage('Username: อังกฤษ/ตัวเลข/_/. ยาว 4–20 ตัว'); return false; }
         if (p.length < 6) { window.Swal.showValidationMessage('รหัสผ่านอย่างน้อย 6 ตัวอักษร'); return false; }
         if ((db.users || []).some(x => String(x.username).toLowerCase() === un)) { window.Swal.showValidationMessage('Username นี้มีอยู่แล้ว'); return false; }
-        return { username: un, name: n, password: p, role };
+        return { username: un, name: n, password: p, role, department: document.getElementById('u-dept').value };
       }
     });
     if (!r.isConfirmed) return;
@@ -234,17 +239,18 @@ function AdminUsers({ db, setDb }) {
       html:
         '<input id="u-name" class="swal2-input" placeholder="ชื่อ-สกุล" value="' + (u.name||'').replace(/"/g,'&quot;') + '"/>' +
         '<input id="u-password" type="password" class="swal2-input" placeholder="Password ใหม่ (ว่างไว้หากไม่เปลี่ยน)"/>' +
-        '<select id="u-role" class="swal2-select">' + ROLES.map(x => `<option value="${x}" ${u.role===x?'selected':''}>${roleLabel(x)}</option>`).join('') + '</select>',
+        '<select id="u-role" class="swal2-select">' + ROLES.map(x => `<option value="${x}" ${u.role===x?'selected':''}>${roleLabel(x)}</option>`).join('') + '</select>' +
+        '<select id="u-dept" class="swal2-select">' + deptOpts(u.department || '') + '</select>',
       showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
       focusConfirm: false,
       preConfirm: () => {
         const p = document.getElementById('u-password').value;
         if (p && p.length < 6) { window.Swal.showValidationMessage('รหัสผ่านอย่างน้อย 6 ตัวอักษร'); return false; }
-        return { name: document.getElementById('u-name').value.trim(), password: p, role: document.getElementById('u-role').value };
+        return { name: document.getElementById('u-name').value.trim(), password: p, role: document.getElementById('u-role').value, department: document.getElementById('u-dept').value };
       },
     });
     if (!r.isConfirmed) return;
-    const patch = { name: r.value.name, role: r.value.role };
+    const patch = { name: r.value.name, role: r.value.role, department: r.value.department };
     if (r.value.password) {
       patch.passwordHash = await window.hashPassword(u.username, r.value.password);
       patch.password = undefined;
@@ -308,7 +314,7 @@ function AdminUsers({ db, setDb }) {
 
       <div className="tbl-wrap">
         <table className="tbl">
-          <thead><tr><th>Username</th><th>ชื่อ-สกุล</th><th>สิทธิ์</th><th>สถานะ</th><th style={{ width: 170 }}></th></tr></thead>
+          <thead><tr><th>Username</th><th>ชื่อ-สกุล</th><th>แผนก</th><th>สิทธิ์</th><th>สถานะ</th><th style={{ width: 170 }}></th></tr></thead>
           <tbody>
             {users.map(u => {
               const st = window.userStatus(u);
@@ -316,6 +322,7 @@ function AdminUsers({ db, setDb }) {
                 <tr key={u.username}>
                   <td className="font-semibold">{u.username}</td>
                   <td>{u.name}{u.department ? <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>{u.department}</div> : null}</td>
+                  <td>{u.department ? u.department : (u.role === 'Reporter' ? <span style={{ color: '#ffb35c', fontSize: '0.8rem' }}>ยังไม่ระบุ (เห็นทุกพื้นที่)</span> : <span style={{ color: 'var(--ink-faint)' }}>—</span>)}</td>
                   <td><span className="tag tag-info">{roleLabel(u.role)}</span></td>
                   <td><span className={'tag ' + window.USER_STATUS[st].tag}>{window.USER_STATUS[st].label}</span></td>
                   <td>
