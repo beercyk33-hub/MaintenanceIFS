@@ -118,17 +118,36 @@ export function buildMessage(ev, row) {
 const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').trim();
 const firstWord = (x) => strip(x).split(/\s+/)[0];
 const sameName = (a, b) => !!a && !!b && (a === b || (firstWord(a) && firstWord(a) === firstWord(b)));
+const AREA_RULES = [
+  [/ผลิต|production|prp|prc|prb|uht|(^|[^a-z])pd([^a-z]|$)/, ['PRP', 'PRC', 'PRB', 'UHT']],
+  [/wh|คลัง|warehouse/, ['WH']],
+  [/qa|qc|คุณภาพ|quality/, ['QC', 'QA']],
+  [/hr|บุคคล/, ['HR']],
+  [/r&d|rnd|rd|วิจัย/, ['RD']],
+  [/acc|บัญชี|account/, ['ACC']],
+  [/office|ออฟฟิศ|สำนักงาน/, ['OFFICE', 'Office']],
+  [/safety|saf|she|ความปลอดภัย/, ['SHE', 'Saf']],
+  [/env|สิ่งแวดล้อม/, ['Env']],
+  [/eng|วิศวกรรม|ซ่อมบำรุง/, ['Eng']],
+];
+export function deptAreas(dept) {
+  const d = String(dept || '').toLowerCase().replace(/\s+/g, '');
+  if (!d) return null;
+  for (const [re, areas] of AREA_RULES) if (re.test(d)) return areas;
+  return null;
+}
 export function audienceOf(ev, row) {
   const a = row.assignee || '';
+  const ar = [String(row.area || '')].filter(Boolean);
   switch (ev.kind) {
-    case 'assign': return { roles: ['Admin'], names: [a] };
+    case 'assign': return { roles: ['Admin'], names: [a], areas: ar };
     case 'status':
       if (ev.st === 'รออนุมัติ') return { roles: ['Admin', 'QA'] };
-      if (ev.st === 'ถูกปฏิเสธ' || ev.st === 'รอรับงาน') return { roles: ['Admin'], names: [a] };
-      return { roles: ['Admin'] };
+      if (ev.st === 'ถูกปฏิเสธ' || ev.st === 'รอรับงาน') return { roles: ['Admin'], names: [a], areas: ar };
+      return { roles: ['Admin'], areas: ar };
     case 'approve': return ev.k === 'qaRisk' ? { roles: ['Admin', 'Safety'] } : { roles: ['Admin'], names: [a] };
     case 'reject': return { roles: ['Admin'], names: [a] };
-    default: return { roles: ['Admin'] };
+    default: return { roles: ['Admin'], areas: ar };
   }
 }
 function checkEvent(ev, row) {
@@ -190,17 +209,19 @@ export default async (req) => {
       return { name: String(o.name || ''), areas: (Array.isArray(a) ? a : []).map(x => String(x).trim()).filter(Boolean) };
     });
     for (const m of msgs) {
-      if (m.kind === 'new') m.aud = { roles: ['Admin'], names: techs.filter(t => t.name && t.areas.includes(m.area)).map(t => t.name) };
+      if (m.kind === 'new') m.aud = { roles: ['Admin'], names: techs.filter(t => t.name && t.areas.includes(m.area)).map(t => t.name), areas: [m.area] };
     }
   }
   // ชื่อผู้ใช้ → ชื่อจริง (ไว้จับคู่กับช่างผู้รับผิดชอบ)
   const nameOf = new Map();
-  if (msgs.some(m => m.aud && m.aud.names && m.aud.names.some(Boolean))) {
-    try { for (const u of await sheetList('Users')) nameOf.set(String(u.username || '').toLowerCase(), String(u.name || '')); } catch (e) {}
+  const deptOf = new Map();
+  if (msgs.some(m => m.aud && ((m.aud.names && m.aud.names.some(Boolean)) || (m.aud.areas && m.aud.areas.length)))) {
+    try { for (const u of await sheetList('Users')) { const k = String(u.username || '').toLowerCase(); nameOf.set(k, String(u.name || '')); deptOf.set(k, String(u.department || '')); } } catch (e) {}
   }
   const pick = (m) => targets.filter(s => s.role === 'Admin'
     || ((m.aud && m.aud.roles) || []).includes(s.role)
-    || ((m.aud && m.aud.names) || []).some(n => sameName(n, nameOf.get(String(s.username || '').toLowerCase()))));
+    || ((m.aud && m.aud.names) || []).some(n => sameName(n, nameOf.get(String(s.username || '').toLowerCase())))
+    || (s.role === 'Reporter' && ((m.aud && m.aud.areas) || []).some(x => (deptAreas(deptOf.get(String(s.username || '').toLowerCase())) || []).includes(x))));
 
   const dead = [];
   let sent = 0;
