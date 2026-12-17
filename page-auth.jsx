@@ -175,7 +175,7 @@ const PwdInput = ({ value, onChange, placeholder, autoComplete }) => {
   return (
     <div style={{ position: 'relative' }}>
       <input className="input" type={show ? 'text' : 'password'} value={value} onChange={onChange} placeholder={placeholder}
-             autoComplete={autoComplete} style={{ paddingRight: 56 }} />
+             autoComplete={autoComplete} autoCapitalize="none" autoCorrect="off" spellCheck={false} style={{ paddingRight: 56 }} />
       <button type="button" onClick={() => setShow(x => !x)} aria-label={show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
               style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-dim)', fontWeight: 600, fontSize: '0.85rem' }}>
         {show ? 'ซ่อน' : 'ดู'}
@@ -244,7 +244,7 @@ const LoginDialog = ({ users, onClose, onLogin, onUsersSync, onRegister, message
           }}>{message}</div>
         )}
         <Field label="Username" required>
-          <input className="input" value={u} onChange={e => setU(e.target.value)} autoFocus placeholder="ชื่อผู้ใช้" />
+          <input className="input" value={u} onChange={e => setU(e.target.value)} autoFocus placeholder="ชื่อผู้ใช้" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         </Field>
         <Field label="Password" required>
           <PwdInput value={p} onChange={e => setP(e.target.value)} placeholder="รหัสผ่าน" />
