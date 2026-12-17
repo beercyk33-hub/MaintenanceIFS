@@ -37,9 +37,9 @@ function allowedSteps(user) {
   if (!user) return [];
   const role = USER_ROLES.find(r => r.value === user.role);
   if (!role) return [];
-  if (role.approves === 'all') return ['deptManager', 'qaRisk', 'safety', 'coo'];
+  if (role.approves === 'all') return ['qaRisk', 'safety'];   // โฟลว์ใหม่: QA → Safety
   if (role.approves === 'none') return [];
-  return [role.approves];
+  return ['qaRisk', 'safety'].includes(role.approves) ? [role.approves] : [];
 }
 
 
