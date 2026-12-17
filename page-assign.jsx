@@ -1,19 +1,29 @@
-// มอบหมายงานซ่อมให้ช่าง — เฉพาะผู้ดูแลระบบ (Admin)
-// After a repair request is fully approved (status รอรับงาน) the Admin dispatches it to a technician here.
+// รับเรื่องและมอบหมายงานช่าง — เฉพาะผู้ดูแลระบบ (แอดมิน Eng)
+// โฟลว์: แผนกแจ้งซ่อม → (หน้านี้) แอดมินมอบหมายช่างตามพื้นที่ → ช่างประเมิน → QA/Safety อนุมัติ → ช่างซ่อมและบันทึกการซ่อม
 function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
   const isAdmin = !!currentUser && currentUser.role === 'Admin';
-  // รายชื่อช่าง = ผู้ใช้ที่ลงทะเบียนด้วยบทบาท "ช่างซ่อมบำรุง" (ถ้ายังไม่มี ใช้ตารางช่างเดิม)
-  const regTechs = (db.users || [])
+  const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').trim();
+  const first = (x) => strip(x).split(/\s+/)[0];
+  const same = (a, b) => !!a && !!b && (a === b || (first(a) && first(a) === first(b)));
+  const findTech = (list, name) => (list || []).find(t => t && t.name === name) || (list || []).find(t => t && same(t.name, name));
+
+  // รายชื่อช่าง = ผู้ใช้ที่ลงทะเบียนบทบาท "ช่างซ่อมบำรุง" (ถ้ายังไม่มี ใช้ตารางช่างเดิม) พร้อมพื้นที่ที่รับผิดชอบ
+  const regNames = Array.from(new Set((db.users || [])
     .filter(u => u && u.role === 'Maintenance' && (u.status || 'approved') === 'approved' && u.name)
-    .map(u => String(u.name).trim());
-  const techs = Array.from(new Set(regTechs.length ? regTechs : (db.technicians || []).map(t => t && t.name).filter(Boolean)));
+    .map(u => String(u.name).trim())));
+  const baseNames = regNames.length ? regNames : Array.from(new Set((db.technicians || []).map(t => t && t.name).filter(Boolean)));
+  const cands = baseNames.map(n => {
+    const t = findTech(db.technicians, n);
+    return { name: n, areas: Array.isArray(t && t.areas) ? t.areas : [] };
+  });
+  const techs = cands.map(c => c.name);
   const [pick, setPick] = React.useState({});
   const [q, setQ] = React.useState('');
 
   if (!isAdmin) {
     return (
-      <Card title="มอบหมายงานช่าง">
-        <Empty icon="shield" title="เฉพาะผู้ดูแลระบบ (Admin)" sub="เมนูนี้ใช้มอบหมายงานซ่อมที่อนุมัติครบแล้วให้ช่าง" />
+      <Card title="รับเรื่องและมอบหมายงานช่าง">
+        <Empty icon="shield" title="เฉพาะผู้ดูแลระบบ (Admin)" sub="เมนูนี้ใช้รับใบแจ้งซ่อมจากแต่ละแผนกและมอบหมายให้ช่างตามพื้นที่" />
         {!currentUser && requestLogin && (
           <div className="flex justify-center">
             <button className="btn btn-primary" onClick={() => requestLogin('กรุณาเข้าสู่ระบบเป็นผู้ดูแลระบบ')}>
@@ -25,29 +35,61 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
     );
   }
 
-  const ACTIVE = ['รอรับงาน', 'กำลังดำเนินการ', 'รออะไหล่'];
-  const approved = (db.repairRequests || []).filter(r => r && ACTIVE.includes(r.status) && window.isFullyApproved(r));
+  const CLOSED = ['ซ่อมเสร็จ', 'ยกเลิก'];
+  const active = (db.repairRequests || []).filter(r => r && !CLOSED.includes(r.status));
   const match = (r) => {
     const k = q.trim().toLowerCase();
     if (!k) return true;
     return [r.id, r.machineId, r.machineName, r.symptom, r.reporter, r.area, r.assignee].some(x => String(x || '').toLowerCase().includes(k));
   };
-  const unassigned = approved.filter(r => !r.assignee && match(r));
-  const assigned = approved.filter(r => r.assignee && match(r));
+  const unassigned = active.filter(r => !r.assignee && match(r));
+  const assigned = active.filter(r => r.assignee && match(r));
   const load = {};
-  approved.forEach(r => { if (r.assignee) load[r.assignee] = (load[r.assignee] || 0) + 1; });
+  active.forEach(r => { if (r.assignee) load[r.assignee] = (load[r.assignee] || 0) + 1; });
 
+  const allAreas = Array.from(new Set([
+    ...(db.machines || []).map(m => m && m.area),
+    ...(db.repairRequests || []).map(r => r && r.area),
+  ].filter(Boolean))).sort();
+
+  const PRE = ['รอมอบหมาย', 'รออนุมัติ', 'ถูกปฏิเสธ'];
   const assign = (r, name) => {
     if (!name) { toast('warning', 'กรุณาเลือกช่าง'); return; }
     setDb(prev => ({
       ...prev,
-      repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, assignee: name } : x),
+      repairRequests: prev.repairRequests.map(x => {
+        if (x.id !== r.id) return x;
+        const f = { ...x, assignee: name, assignedAt: new Date().toISOString() };
+        // ยังไม่เคยผ่านการประเมินของช่าง → ส่งให้ช่างตรวจเช็คและประเมินแนวทางซ่อมก่อน
+        if (!x.assessedAt && (!x.status || PRE.includes(x.status))) f.status = 'รอประเมิน';
+        return f;
+      }),
     }));
     setPick(p => { const n = { ...p }; delete n[r.id]; return n; });
     toast('success', 'มอบหมาย ' + r.id + ' ให้ ' + name + ' แล้ว');
   };
+
+  const setAreas = (name, areas) => {
+    setDb(prev => {
+      const list = [...(prev.technicians || [])];
+      const t = findTech(list, name);
+      if (t) {
+        const i = list.indexOf(t);
+        list[i] = { ...t, areas };
+      } else {
+        const u = (prev.users || []).find(x => x && String(x.name || '').trim() === name);
+        list.push({ id: 'T-' + (u ? u.username : name), name, areas });
+      }
+      return { ...prev, technicians: list };
+    });
+  };
+  const toggleArea = (c, a) => {
+    const has = c.areas.includes(a);
+    setAreas(c.name, has ? c.areas.filter(x => x !== a) : [...c.areas, a]);
+  };
+
   const hasAccount = (n) => (db.users || []).some(u => u && u.role === 'Maintenance' && String(u.name || '').trim() === n);
-  const missingTechs = (db.technicians || []).filter(t => t && t.name && !hasAccount(t.name));
+  const missingTechs = (db.technicians || []).filter(t => t && t.name && !t.areas && !hasAccount(t.name) && !(db.users || []).some(u => u && u.role === 'Maintenance' && same(u.name, t.name)));
   const createAccounts = async () => {
     if (!missingTechs.length) { toast('info', 'ช่างทุกคนมีบัญชีแล้ว'); return; }
     const used = new Set((db.users || []).map(u => String(u.username).toLowerCase()));
@@ -95,7 +137,11 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
   };
 
   const renderRow = (r, current) => {
-    const chosen = pick[r.id] !== undefined ? pick[r.id] : (current || '');
+    const resp = cands.filter(c => c.areas.includes(r.area)).map(c => c.name);
+    const others = cands.filter(c => !c.areas.includes(r.area)).map(c => c.name);
+    const suggest = !current && resp.length === 1 ? resp[0] : '';
+    const chosen = pick[r.id] !== undefined ? pick[r.id] : (current || suggest);
+    const opt = (n) => <option key={n} value={n}>{n}{load[n] ? ' (' + load[n] + ' งาน)' : ''}</option>;
     return (
       <div key={r.id} className="glass-soft rounded-2xl p-4 flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -113,11 +159,12 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
           <div>{r.symptom || '-'}</div>
         </div>
         <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
-          พื้นที่ {r.area || '-'} · ผู้แจ้ง {r.reporter || '-'} · แจ้งเมื่อ {fmtDate(r.date)} {r.time || ''}
+          พื้นที่ {r.area || '-'} · แผนก {r.department || '-'} · ผู้แจ้ง {r.reporter || '-'} · แจ้งเมื่อ {fmtDate(r.date)} {r.time || ''}
         </div>
-        {(r.workStatus || (r.techMethods && r.techMethods.length) || r.eta || r.contractor || r.techDetail) && (
+        {(r.repairDecision || r.workStatus || (r.techMethods && r.techMethods.length) || r.eta || r.contractor || r.techDetail) && (
           <div className="flex flex-col gap-1">
             <div className="flex gap-2 flex-wrap">
+              {r.repairDecision && <span className="tag">{r.repairDecision}</span>}
               {r.workStatus && <span className="tag">{r.workStatus}</span>}
               {(r.techMethods || []).map(m => <span key={m} className="tag">{m}</span>)}
               {r.contractor && <span className="tag">ผู้รับเหมา: {r.contractor}</span>}
@@ -126,11 +173,17 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
             {r.techDetail && <div style={{ fontSize: '0.85rem', color: 'var(--ink-dim)' }}>{r.techDetail}</div>}
           </div>
         )}
+        <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>
+          {resp.length
+            ? 'ช่างประจำพื้นที่ ' + (r.area || '-') + ': ' + resp.join(', ')
+            : 'ยังไม่ได้กำหนดช่างประจำพื้นที่ ' + (r.area || '-') + ' (กำหนดได้ที่การ์ด "พื้นที่ที่ช่างรับผิดชอบ" ด้านล่าง)'}
+        </div>
         <div className="flex gap-2 flex-wrap items-center">
           <select className="select" style={{ flex: '1 1 180px', minWidth: 0 }} value={chosen}
                   onChange={e => setPick(p => ({ ...p, [r.id]: e.target.value }))}>
             <option value="">— เลือกช่าง —</option>
-            {techs.map(n => <option key={n} value={n}>{n}{load[n] ? ' (' + load[n] + ' งาน)' : ''}</option>)}
+            {resp.length > 0 && <optgroup label={'ช่างประจำพื้นที่ ' + (r.area || '-')}>{resp.map(opt)}</optgroup>}
+            {others.length > 0 && <optgroup label={resp.length ? 'ช่างพื้นที่อื่น' : 'ช่างทั้งหมด'}>{others.map(opt)}</optgroup>}
             {current && !techs.includes(current) && <option value={current}>{current}</option>}
           </select>
           <button className="btn btn-primary btn-sm" disabled={!chosen || chosen === current} onClick={() => assign(r, chosen)}>
@@ -146,21 +199,21 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Card title="มอบหมายงานซ่อมให้ช่าง"
+      <Card title="รับเรื่องและมอบหมายงานช่าง"
             action={<input className="input" style={{ maxWidth: 220 }} placeholder="ค้นหา เลขใบงาน/เครื่อง/อาการ" value={q} onChange={e => setQ(e.target.value)} />}>
         <div style={{ color: 'var(--ink-dim)', fontSize: '0.85rem', marginBottom: 12 }}>
-          งานที่อนุมัติครบแล้ว (ผจก.แผนก → QA → Safety → COO) รอผู้ดูแลระบบจ่ายงานให้ช่างแต่ละคน
+          ใบแจ้งซ่อมจากแต่ละแผนกเข้ามาที่นี่ → มอบหมายช่างตามพื้นที่ → ช่างตรวจเช็คและประเมินแนวทางซ่อม → QA/Safety ประเมินความเสี่ยงและอนุมัติ → ช่างซ่อมและบันทึกการซ่อม
         </div>
         <div className="flex gap-2 flex-wrap">
-          <span className="tag">รอมอบหมาย {approved.filter(r => !r.assignee).length}</span>
-          <span className="tag">มอบหมายแล้ว {approved.filter(r => r.assignee).length}</span>
+          <span className="tag">รอมอบหมาย {active.filter(r => !r.assignee).length}</span>
+          <span className="tag">มอบหมายแล้ว {active.filter(r => r.assignee).length}</span>
           {techs.map(n => <span key={n} className="tag" style={{ opacity: load[n] ? 1 : 0.6 }}>{n}: {load[n] || 0} งาน</span>)}
         </div>
       </Card>
 
       <Card title={'รอมอบหมาย (' + unassigned.length + ')'}>
         {unassigned.length === 0
-          ? <Empty icon="check" title="ไม่มีงานรอมอบหมาย" sub="งานที่อนุมัติครบแล้วจะขึ้นที่นี่" />
+          ? <Empty icon="check" title="ไม่มีงานรอมอบหมาย" sub="ใบแจ้งซ่อมใหม่จากแต่ละแผนกจะขึ้นที่นี่" />
           : <div className="flex flex-col gap-3">{unassigned.map(r => renderRow(r, ''))}</div>}
       </Card>
 
@@ -169,6 +222,32 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
           ? <Empty icon="user" title="ยังไม่มีงานที่มอบหมาย" />
           : <div className="flex flex-col gap-3">{assigned.map(r => renderRow(r, r.assignee))}</div>}
       </Card>
+
+      <Card title="พื้นที่ที่ช่างรับผิดชอบ">
+        <div style={{ color: 'var(--ink-dim)', fontSize: '0.85rem', marginBottom: 12 }}>
+          ติ๊กพื้นที่ที่ช่างแต่ละคนรับผิดชอบ — เมื่อมอบหมายงาน ระบบจะแสดงช่างประจำพื้นที่นั้นก่อน (ถ้ามีคนเดียวจะเลือกให้อัตโนมัติ)
+        </div>
+        {cands.length === 0 ? (
+          <div style={{ color: 'var(--ink-faint)' }}>ยังไม่มีรายชื่อช่าง — ลงทะเบียนผู้ใช้บทบาท "ช่างซ่อมบำรุง" หรือสร้างบัญชีช่างด้านล่าง</div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {cands.map(c => (
+              <div key={c.name} className="glass-soft rounded-xl p-3">
+                <div className="font-bold" style={{ marginBottom: 6 }}>{c.name}</div>
+                <div className="flex gap-3 flex-wrap">
+                  {allAreas.map(a => (
+                    <label key={a} className="flex items-center gap-2" style={{ cursor: 'pointer' }}>
+                      <input type="checkbox" checked={c.areas.includes(a)} onChange={() => toggleArea(c, a)} />
+                      <span>{a}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
       <Card title="บัญชีผู้ใช้ของช่าง">
         <div style={{ color: 'var(--ink-dim)', fontSize: '0.85rem', marginBottom: 12 }}>
           ช่างแต่ละคนต้องมีบัญชีเพื่อเข้าดูเมนู "งานที่ได้รับมอบหมาย" ของตัวเอง
