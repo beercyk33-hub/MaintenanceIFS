@@ -11,7 +11,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
     .map(u => String(u.name).trim())));
   const techNames = regNames.length ? regNames : Array.from(new Set((db.technicians || []).map(t => t && t.name).filter(Boolean)));
   const [viewAs, setViewAs] = React.useState('');
-  const [tab, setTab] = React.useState('all');          // all | repair | pm
+  const [tab, setTab] = React.useState(null);          // null=หน้าแรก | all | repair | pm | assess | accept | doing
   const [detail, setDetail] = React.useState(null);     // { kind: 'repair' | 'pm', id }
   const [work, setWork] = React.useState(null);         // เลขใบงานที่กำลังทำ (แสดงหน้าทำงานเต็ม)
   const [pmForm, setPmForm] = React.useState(null);     // { p, doneDate, note }
@@ -124,11 +124,16 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
       {sub && <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>{sub}</div>}
     </button>
   );
-  const tabBtn = (key, label, n) => (
-    <button key={key} type="button" className={'btn ' + (tab === key ? 'btn-primary' : 'btn-ghost')} style={{ flex: '1 1 0', justifyContent: 'center' }} onClick={() => setTab(key)}>
-      {label}{n ? ' (' + n + ')' : ''}
+  const tabBtn = (key, label, n, sub) => (
+    <button key={key} type="button" className="glass-soft rounded-2xl p-4" style={{ width: '100%', textAlign: 'left', cursor: 'pointer', border: 'none', color: 'inherit', display: 'flex', alignItems: 'center', gap: 12 }} onClick={() => setTab(key)}>
+      <div style={{ flex: 1 }}>
+        <div className="font-bold" style={{ fontSize: '1.05rem' }}>{label}{n ? ' (' + n + ')' : ''}</div>
+        {sub && <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>{sub}</div>}
+      </div>
+      <div style={{ fontSize: '1.6rem', color: 'var(--ink-faint)' }}>›</div>
     </button>
   );
+  const TITLES = { all: 'งานที่ต้องทำตอนนี้', repair: 'ใบแจ้งซ่อมทั้งหมดของฉัน', pm: 'งาน PM', assess: 'ต้องประเมิน / แก้ไข', accept: 'อนุมัติแล้ว รอรับงาน', doing: 'กำลังซ่อม / รออะไหล่' };
 
   // ---------- หน้าทำงานเต็มของใบงานหนึ่งใบ ----------
   if (work) {
@@ -177,7 +182,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Card title={isAdmin ? 'งานของฉัน (ดูแทนช่าง)' : 'งานของฉัน'}
+      {!tab && <Card title={isAdmin ? 'งานของฉัน (ดูแทนช่าง)' : 'งานของฉัน'}
             action={isAdmin ? (
               <select className="select" value={me} onChange={e => setViewAs(e.target.value)}>
                 {techNames.map(n => <option key={n} value={n}>{n}</option>)}
@@ -189,19 +194,35 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
           <div className="flex flex-col gap-3">
             <div style={{ color: 'var(--ink-dim)' }}>สวัสดี <b>{me}</b> — วันนี้มีงานที่ต้องทำ {nowRepairs.length + nowPm.length} รายการ</div>
             <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
-              {tile('ต้องประเมิน / แก้ไข', assess.length, '#8ad6ff', () => setTab('repair'), 'ใบแจ้งซ่อมใหม่ที่มอบหมายให้')}
-              {tile('รอรับงาน', accept.length, '#ffd580', () => setTab('repair'), 'อนุมัติแล้ว พร้อมซ่อม')}
-              {tile('กำลังซ่อม', doing.length + parts.length, '#6cb8ff', () => setTab('repair'), 'รวมรออะไหล่ ' + parts.length)}
+              {tile('ต้องประเมิน / แก้ไข', assess.length, '#8ad6ff', () => setTab('assess'), 'ใบแจ้งซ่อมใหม่ที่มอบหมายให้')}
+              {tile('รอรับงาน', accept.length, '#ffd580', () => setTab('accept'), 'อนุมัติแล้ว พร้อมซ่อม')}
+              {tile('กำลังซ่อม', doing.length + parts.length, '#6cb8ff', () => setTab('doing'), 'รวมรออะไหล่ ' + parts.length)}
               {tile('PM ถึง/เกินกำหนด', pmOver.length + pmDue.length, '#34e3a5', () => setTab('pm'), 'เกินกำหนด ' + pmOver.length)}
             </div>
-            <div className="flex gap-2">
-              {tabBtn('all', 'งานของฉัน', nowRepairs.length + nowPm.length)}
-              {tabBtn('repair', 'ใบแจ้งซ่อม', reqs.filter(r => r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก').length)}
-              {tabBtn('pm', 'งาน PM', pmAll.length)}
+            <div className="flex flex-col gap-2">
+              {tabBtn('all', 'งานของฉัน', nowRepairs.length + nowPm.length, 'งานที่ต้องทำตอนนี้ (ใบแจ้งซ่อม + PM)')}
+              {tabBtn('repair', 'ใบแจ้งซ่อม', reqs.filter(r => r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก').length, 'ใบแจ้งซ่อมที่ได้รับมอบหมาย แยกตามสถานะ')}
+              {tabBtn('pm', 'งาน PM', pmAll.length, 'แผน PM ที่รับผิดชอบ และบันทึกผลการทำ PM')}
             </div>
           </div>
         )}
-      </Card>
+      </Card>}
+
+      {me && tab && (
+        <div className="flex items-center gap-3 flex-wrap">
+          <button className="btn btn-ghost btn-sm" onClick={() => setTab(null)}>← กลับหน้างานของฉัน</button>
+          <div className="font-bold" style={{ fontSize: '1.1rem' }}>{TITLES[tab]}</div>
+        </div>
+      )}
+
+      {me && tab === 'assess' && group('ต้องประเมิน / แก้ไข', assess, repairRow, 'ไม่มีงานรอประเมิน')}
+      {me && tab === 'accept' && group('อนุมัติแล้ว รอรับงาน', accept, repairRow, 'ไม่มีงานรอรับ')}
+      {me && tab === 'doing' && (
+        <>
+          {group('กำลังดำเนินการ', doing, repairRow, 'ไม่มีงานที่กำลังซ่อม')}
+          {group('รออะไหล่', parts, repairRow, 'ไม่มีงานรออะไหล่')}
+        </>
+      )}
 
       {me && tab === 'all' && (
         <>
