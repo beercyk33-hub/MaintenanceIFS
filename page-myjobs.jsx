@@ -20,6 +20,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
 
   const METHODS = ['ในพื้นที่', 'Workshop', 'ส่งภายนอก', 'เปลี่ยน Part', 'ปรับแต่ง', 'Modify'];
   const WSTAT = ['ประเมินหน้างาน', 'รอใบเสนอราคา', 'รอของ'];
+  const DECISIONS = ['ซ่อมได้', 'ควรสั่งซื้อใหม่'];
   const AFTER = ['ใช้งานได้', 'ต้องติดตาม', 'ต้องหยุดเครื่อง'];
 
   // จากปุ่ม "ปิดงาน" ในหน้ารายละเอียดใบงาน (เดิมไปเมนูบันทึกการซ่อม) → เปิดฟอร์มปิดใบแจ้งซ่อมของใบนั้นเลย
@@ -51,7 +52,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
     );
   }
 
-  const reqs = (db.repairRequests || []).filter(r => r && same(r.assignee, me) && window.isFullyApproved(r));
+  const reqs = (db.repairRequests || []).filter(r => r && same(r.assignee, me));
   const open = (st) => reqs.filter(r => r.status === st);
   const done = reqs.filter(r => r.status === 'ซ่อมเสร็จ').slice(-10).reverse();
 
@@ -75,6 +76,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
     contractor: r.contractor || '',
     techDetail: r.techDetail || '',
     eta: r.eta || '',
+    repairDecision: r.repairDecision || '',
   });
   const dv = (r) => ({ ...cur(r), ...(drafts[r.id] || {}) });
   const isDirty = (r) => {
@@ -119,6 +121,40 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
     patch(r, fields);
     resetDraft(r);
     toast('success', 'อัพเดทสถานะ ' + r.id + ' แล้ว');
+  };
+
+  // ---- ประเมินหน้างาน → ส่งให้ QA / Safety ประเมินความเสี่ยงและอนุมัติ ----
+  const submitAssessment = async (r) => {
+    const d = dv(r);
+    const buy = d.repairDecision === 'ควรสั่งซื้อใหม่';
+    if (!d.repairDecision) { toast('warning', 'กรุณาเลือกผลการประเมิน (ซ่อมได้ / ควรสั่งซื้อใหม่)'); return; }
+    if (!buy && !d.techMethods.length) { toast('warning', 'กรุณาเลือกแนวทางการซ่อมอย่างน้อย 1 ข้อ'); return; }
+    if (!d.eta) { toast('warning', 'กรุณาระบุวันที่คาดว่าจะแล้วเสร็จ'); return; }
+    const outside = !buy && d.techMethods.includes('ส่งภายนอก');
+    const esc = (t) => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const lines = [
+      ['ใบงาน', r.id + ' · ' + r.machineId],
+      ['ผลการประเมิน', d.repairDecision],
+      ...(buy ? [] : [['แนวทางการซ่อม', d.techMethods.join(', ')]]),
+      ...(outside ? [['ผู้รับเหมา', d.contractor || '-']] : []),
+      ['รายละเอียด', d.techDetail.trim() || '-'],
+      ['คาดว่าจะเสร็จ', fmtDate(d.eta)],
+    ];
+    const res = await window.Swal.fire({
+      title: 'ยืนยันส่งให้ QA / Safety อนุมัติ?',
+      html: '<div style="text-align:left;font-size:0.9rem">' + lines.map(l => '<div><b>' + l[0] + ':</b> ' + esc(l[1]) + '</div>').join('') + '</div>',
+      icon: 'question', showCancelButton: true, confirmButtonText: 'ยืนยันและส่ง', cancelButtonText: 'ยกเลิก',
+    });
+    if (!res.isConfirmed) return;
+    patch(r, {
+      repairDecision: d.repairDecision, techMethods: buy ? [] : d.techMethods,
+      contractor: outside ? d.contractor.trim() : '', techDetail: d.techDetail.trim(), eta: d.eta,
+      assessedAt: new Date().toISOString(), assessedBy: me || '',
+      status: 'รออนุมัติ',
+      approvals: window.emptyApprovals ? window.emptyApprovals() : r.approvals,
+    });
+    resetDraft(r);
+    toast('success', 'ส่ง ' + r.id + ' ให้ QA / Safety ประเมินความเสี่ยงและอนุมัติแล้ว');
   };
 
   // ---- ปิดใบแจ้งซ่อม (หน้าตาเดียวกับบันทึกการซ่อม) ----
@@ -178,7 +214,10 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
   const row = (r) => {
     const d = dv(r);
     const dirty = isDirty(r);
-    const editable = r.status !== 'รอรับงาน' && r.status !== 'ซ่อมเสร็จ';
+    const editable = ['กำลังดำเนินการ', 'รออะไหล่'].includes(r.status);
+    const assessing = ['รอประเมิน', 'ถูกปฏิเสธ'].includes(r.status);
+    const waitingAppr = r.status === 'รออนุมัติ';
+    const sm = { fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 };
     return (
       <div key={r.id} className="glass-soft rounded-2xl p-4 flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -199,6 +238,63 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
           พื้นที่ {r.area || '-'} · ผู้แจ้ง {r.reporter || '-'} · แจ้งเมื่อ {fmtDate(r.date)} {r.time || ''}
         </div>
 
+        {assessing && (
+          <div className="flex flex-col gap-3" style={{ borderTop: '1px solid var(--line, rgba(255,255,255,0.1))', paddingTop: 10 }}>
+            <div style={{ fontSize: '0.84rem', color: '#8ad6ff' }}>ตรวจเช็คหน้างาน แล้วประเมินแนวทางการซ่อม — เมื่อกดส่ง ระบบจะแจ้งเตือน QA / Safety ให้ประเมินความเสี่ยงและอนุมัติ</div>
+            {r.status === 'ถูกปฏิเสธ' && (
+              <div className="rounded-xl px-3 py-2" style={{ background: 'rgba(255,90,122,0.12)', border: '1px solid rgba(255,90,122,0.4)', fontSize: '0.84rem' }}>
+                <div className="font-bold">ไม่ผ่านการอนุมัติ — กรุณาแก้ไขแล้วส่งใหม่</div>
+                {(window.APPROVAL_ROLES || []).filter(x => r.approvals && r.approvals[x.key] && r.approvals[x.key].status === 'rejected').map(x => (
+                  <div key={x.key}>{x.short}: {r.approvals[x.key].note || '(ไม่ระบุเหตุผล)'}{r.approvals[x.key].name ? ' · ' + r.approvals[x.key].name : ''}</div>
+                ))}
+              </div>
+            )}
+            <div>
+              <div style={sm}>ผลการประเมิน</div>
+              <div className="flex gap-2 flex-wrap">
+                {DECISIONS.map(x => (
+                  <button key={x} className={'btn btn-sm ' + (d.repairDecision === x ? 'btn-primary' : 'btn-ghost')}
+                          onClick={() => setD(r, 'repairDecision', x)}>{x}</button>
+                ))}
+              </div>
+            </div>
+            {d.repairDecision !== 'ควรสั่งซื้อใหม่' && (
+              <div>
+                <div style={sm}>แนวทางการซ่อม (ซ่อมเอง / ส่งผู้รับเหมา)</div>
+                <div className="flex gap-3 flex-wrap">
+                  {METHODS.map(m => (
+                    <label key={m} className="flex items-center gap-2" style={{ cursor: 'pointer' }}>
+                      <input type="checkbox" checked={d.techMethods.includes(m)} onChange={() => toggleMethod(r, m)} />
+                      <span>{m}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            {d.repairDecision !== 'ควรสั่งซื้อใหม่' && d.techMethods.includes('ส่งภายนอก') && (
+              <input className="input" placeholder="ชื่อผู้รับเหมา / บริษัท" value={d.contractor}
+                     onChange={e => setD(r, 'contractor', e.target.value)} />
+            )}
+            <textarea className="input" rows={3} placeholder={d.repairDecision === 'ควรสั่งซื้อใหม่' ? 'เหตุผลที่ควรสั่งซื้อใหม่ / รุ่นหรือราคาโดยประมาณ' : 'รายละเอียด / ผลตรวจเช็คหน้างาน / ข้อมูลใบเสนอราคา'}
+                      value={d.techDetail} onChange={e => setD(r, 'techDetail', e.target.value)} />
+            <div>
+              <label style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>{d.repairDecision === 'ควรสั่งซื้อใหม่' ? 'วันที่คาดว่าจะได้รับของ / แล้วเสร็จ' : 'วันที่คาดว่าจะแล้วเสร็จ'}</label>
+              <input type="date" className="input" style={{ maxWidth: 220, marginTop: 4 }}
+                     value={d.eta} onChange={e => setD(r, 'eta', e.target.value)} />
+            </div>
+          </div>
+        )}
+        {waitingAppr && (
+          <div className="rounded-xl px-3 py-2" style={{ background: 'rgba(108,140,255,0.12)', border: '1px solid rgba(108,140,255,0.4)', fontSize: '0.84rem' }}>
+            <div className="font-bold">ส่ง QA / Safety แล้ว — รอประเมินความเสี่ยงและอนุมัติ{window.approvalProgress ? ' (' + window.approvalProgress(r).approved + '/' + window.approvalProgress(r).total + ')' : ''}</div>
+            <div className="flex gap-2 flex-wrap" style={{ marginTop: 6 }}>
+              {r.repairDecision && <span className="tag">{r.repairDecision}</span>}
+              {(r.techMethods || []).map(m => <span key={m} className="tag">{m}</span>)}
+              {r.contractor && <span className="tag">ผู้รับเหมา: {r.contractor}</span>}
+              {r.eta && <span className="tag">คาดเสร็จ {fmtDate(r.eta)}</span>}
+            </div>
+          </div>
+        )}
         {r.status === 'รอรับงาน' && (
           <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>กด "รับงาน" ก่อน แล้วจึงลงสถานะและกรอกรายละเอียดการซ่อมได้</div>
         )}
@@ -243,6 +339,14 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
         )}
 
         <div className="flex gap-2 flex-wrap">
+          {assessing && (
+            <button className="btn btn-primary btn-sm" onClick={() => submitAssessment(r)}>
+              <Icon name="check" size={14} /> บันทึกและส่งให้ QA / Safety
+            </button>
+          )}
+          {assessing && isDirty(r) && (
+            <button className="btn btn-ghost btn-sm" onClick={() => resetDraft(r)}>ยกเลิกการแก้ไข</button>
+          )}
           {r.status === 'รอรับงาน' && (
             <button className="btn btn-primary btn-sm" onClick={() => accept(r)}>
               <Icon name="check" size={14} /> รับงาน / เริ่มซ่อม
@@ -293,13 +397,17 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin }) {
         ) : (
           <div className="flex gap-2 flex-wrap">
             <span className="tag">ช่าง: {me}</span>
+            <span className="tag">รอประเมิน {open('รอประเมิน').length + open('ถูกปฏิเสธ').length}</span>
+            <span className="tag">รออนุมัติ {open('รออนุมัติ').length}</span>
             <span className="tag">รอรับงาน {open('รอรับงาน').length}</span>
             <span className="tag">กำลังดำเนินการ {open('กำลังดำเนินการ').length}</span>
             <span className="tag">รออะไหล่ {open('รออะไหล่').length}</span>
           </div>
         )}
       </Card>
-      {me && section('รอรับงาน', open('รอรับงาน'), 'ไม่มีงานใหม่')}
+      {me && section('รอประเมิน / ต้องแก้ไข', [...open('รอประเมิน'), ...open('ถูกปฏิเสธ')], 'ไม่มีงานรอประเมิน')}
+      {me && section('ส่ง QA / Safety แล้ว (รออนุมัติ)', open('รออนุมัติ'), 'ไม่มีงานที่รออนุมัติ')}
+      {me && section('อนุมัติแล้ว รอรับงาน', open('รอรับงาน'), 'ไม่มีงานใหม่')}
       {me && section('กำลังดำเนินการ', open('กำลังดำเนินการ'), 'ไม่มีงานที่กำลังทำ')}
       {me && section('รออะไหล่', open('รออะไหล่'), 'ไม่มีงานรออะไหล่')}
       {me && section('ซ่อมเสร็จล่าสุด', done, 'ยังไม่มีงานที่เสร็จ')}
