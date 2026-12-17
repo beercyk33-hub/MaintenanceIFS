@@ -42,7 +42,10 @@ function PageRepairRequest({ db, setDb, nav }) {
   const areaOptions = React.useMemo(() => {
     const list = [...AREAS];
     for (const m of db.machines) if (m.area && !list.includes(m.area)) list.push(m.area);
-    return list;
+    // ผู้แจ้งซ่อมเลือกได้เฉพาะพื้นที่ของแผนกตัวเอง
+    const cu = window.__currentUser;
+    const scope = cu && cu.role === 'Reporter' && window.deptAreas ? window.deptAreas(cu.department) : null;
+    return scope ? list.filter(x => scope.includes(x)) : list;
   }, [db.machines]);
   // Machines of the chosen production line / area
   const areaMachines = React.useMemo(
