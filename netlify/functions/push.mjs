@@ -218,7 +218,7 @@ export default async (req) => {
   if (msgs.some(m => m.aud && ((m.aud.names && m.aud.names.some(Boolean)) || (m.aud.areas && m.aud.areas.length)))) {
     try { for (const u of await sheetList('Users')) { const k = String(u.username || '').toLowerCase(); nameOf.set(k, String(u.name || '')); deptOf.set(k, String(u.department || '')); } } catch (e) {}
   }
-  const pick = (m) => targets.filter(s => s.role === 'Admin'
+  const pick = (m) => targets.filter(s => s.role === 'Admin' || s.role === 'QA' || s.role === 'Safety'
     || ((m.aud && m.aud.roles) || []).includes(s.role)
     || ((m.aud && m.aud.names) || []).some(n => sameName(n, nameOf.get(String(s.username || '').toLowerCase())))
     || (s.role === 'Reporter' && ((m.aud && m.aud.areas) || []).some(x => (deptAreas(deptOf.get(String(s.username || '').toLowerCase())) || []).includes(x))));
