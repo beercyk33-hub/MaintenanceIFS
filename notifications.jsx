@@ -9,8 +9,8 @@
   const LIST_KEY = 'mifs.notify.v1';
   const SNAP_KEY = 'mifs.notify.snap.v1';
   const MAX = 60;
-  const APPR = { deptManager: 'ผู้จัดการแผนก', qaRisk: 'QA', safety: 'Safety', coo: 'COO' };
-  const NEXT = { deptManager: 'QA', qaRisk: 'Safety', safety: 'COO' };   // approval order
+  const APPR = { qaRisk: 'QA', safety: 'Safety' };
+  const NEXT = { qaRisk: 'Safety' };   // approval order (QA → Safety)
 
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -35,37 +35,68 @@
     return { reqs, hist };
   }
 
+  const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').trim();
+  const firstWord = (x) => strip(x).split(/\s+/)[0];
+  const sameName = (a, b) => !!a && !!b && (a === b || (firstWord(a) && firstWord(a) === firstWord(b)));
+  // โฟลว์: แผนกแจ้ง → แอดมินมอบหมาย → ช่างประเมิน → QA → Safety → ช่างซ่อม
+  // แจ้งเตือนเฉพาะคนที่ต้องทำขั้นต่อไป (แอดมินเห็นทุกเรื่อง) — ev.aud = { roles:[...], names:[...] }
+  function forMe(ev) {
+    const me = window.__currentUser;
+    if (!me) return false;
+    const a = ev.aud;
+    if (!a) return true;
+    if (me.role === 'Admin') return true;
+    if (a.roles && a.roles.indexOf(me.role) >= 0) return true;
+    return !!(a.names && a.names.some(n => sameName(n, me.name)));
+  }
+
   function diff(prev, cur, db) {
     const ev = [];
     const reqById = new Map(((db && db.repairRequests) || []).filter(r => r && r.id != null).map(r => [String(r.id), r]));
     for (const id of Object.keys(cur.reqs)) {
       const c = cur.reqs[id], p = prev.reqs[id], r = reqById.get(String(id)) || {};
+      const what = [r.machineId, r.machineName].filter(Boolean).join(' ');
       if (!p) {
         ev.push({
-          type: 'new', reqId: id, title: 'ใบแจ้งซ่อมใหม่ ' + id,
-          text: [r.machineId, r.machineName].filter(Boolean).join(' ') + (r.symptom ? ' · ' + r.symptom : '') + (r.urgency ? ' (' + r.urgency + ')' : ''),
+          type: 'new', reqId: id, aud: { roles: ['Admin'] }, title: 'ใบแจ้งซ่อมใหม่ ' + id,
+          text: what + (r.symptom ? ' · ' + r.symptom : '') + (r.urgency ? ' (' + r.urgency + ')' : '') + ' · รอแอดมินมอบหมายช่าง',
         });
         continue;
       }
-      if (p.s !== c.s) ev.push({ type: 'status', reqId: id, st: c.s, title: id + ' เปลี่ยนสถานะ', text: (p.s || '-') + ' → ' + (c.s || '-') });
-      if (c.a && p.a !== c.a) ev.push({ type: 'assign', reqId: id, title: id + ' มอบหมายงาน', text: 'ผู้รับผิดชอบ: ' + c.a });
+      const safetyDone = p.ap.safety !== 'approved' && c.ap.safety === 'approved';
+      if (p.s !== c.s) {
+        if (c.s === 'รอประเมิน' || (c.s === 'รอรับงาน' && safetyDone)) {
+          // แจ้งผ่านเหตุการณ์ "มอบหมายงาน" / "Safety อนุมัติ" แล้ว ไม่แจ้งซ้ำ
+        } else if (c.s === 'รออนุมัติ') {
+          ev.push({ type: 'status', reqId: id, st: c.s, aud: { roles: ['QA'] }, title: id + ' รอ QA ประเมินความเสี่ยง',
+            text: what + (c.a ? ' · ช่าง ' + c.a + ' ประเมินแล้ว' : '') + ' · รอประเมินความเสี่ยงและอนุมัติ' });
+        } else {
+          ev.push({ type: 'status', reqId: id, st: c.s,
+            aud: (c.s === 'ถูกปฏิเสธ' || c.s === 'รอรับงาน') ? { names: [c.a] } : { roles: ['Admin'] },
+            title: id + ' เปลี่ยนสถานะ', text: (p.s || '-') + ' → ' + (c.s || '-') });
+        }
+      }
+      if (c.a && p.a !== c.a) ev.push({ type: 'assign', reqId: id, aud: { names: [c.a] }, title: id + ' มอบหมายงานให้ ' + c.a, text: what + ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม' });
       for (const k of Object.keys(APPR)) {
         if (p.ap[k] !== c.ap[k] && (c.ap[k] === 'approved' || c.ap[k] === 'rejected')) {
-          ev.push({ type: c.ap[k] === 'approved' ? 'approve' : 'reject', reqId: id, k,
-            title: id + ' · ' + APPR[k] + (c.ap[k] === 'approved' ? ' อนุมัติแล้ว' : ' ไม่อนุมัติ'),
-            text: [r.machineId, r.machineName].filter(Boolean).join(' ') + (c.ap[k] === 'approved' && NEXT[k] ? ' · ส่งต่อให้ ' + NEXT[k] + ' ประเมิน/อนุมัติ' : '') });
+          const ok = c.ap[k] === 'approved';
+          ev.push({ type: ok ? 'approve' : 'reject', reqId: id, k,
+            aud: (!ok || !NEXT[k]) ? { names: [c.a] } : { roles: ['Safety'] },
+            title: id + ' · ' + APPR[k] + (ok ? ' อนุมัติแล้ว' : ' ไม่อนุมัติ'),
+            text: what + (ok ? (NEXT[k] ? ' · ส่งต่อให้ ' + NEXT[k] + ' ประเมิน/อนุมัติ' : ' · อนุมัติครบแล้ว ช่างเข้าซ่อมและบันทึกการซ่อมได้') : ' · ให้ช่างแก้ไขแล้วส่งใหม่') });
         }
       }
     }
     const seen = new Set(prev.hist);
     for (const h of (db.repairHistory || [])) {
       if (!h || h.id == null || seen.has(String(h.id))) continue;
-      ev.push({ type: 'record', reqId: h.requestId, title: 'บันทึกการซ่อม ' + (h.requestId || ''), text: [h.technician && ('ช่าง: ' + h.technician), h.afterStatus].filter(Boolean).join(' · ') });
+      ev.push({ type: 'record', reqId: h.requestId, aud: { roles: ['Admin'] }, title: 'บันทึกการซ่อม ' + (h.requestId || ''), text: [h.technician && ('ช่าง: ' + h.technician), h.afterStatus].filter(Boolean).join(' · ') });
     }
     return ev;
   }
 
   function push(events) {
+    events = (events || []).filter(forMe);
     if (!events.length) return;
     const now = Date.now();
     const items = events.map((e, i) => ({ id: now + '-' + i + '-' + Math.random().toString(36).slice(2, 6), ts: now, read: false, ...e }));
