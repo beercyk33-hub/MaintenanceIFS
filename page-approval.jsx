@@ -20,10 +20,8 @@ const GOLDEN_RULES = [
 ];
 
 const APPROVAL_ROLES = [
-  { key: 'deptManager', label: 'ผู้จัดการแผนก', short: 'ผจก.', accent: '#1d4eaf' },
   { key: 'qaRisk',      label: 'QA ประเมินความเสี่ยง', short: 'QA', accent: '#8b3aa7' },
   { key: 'safety',      label: 'Safety (10 Golden Rules)', short: 'Safety', accent: '#a04a00' },
-  { key: 'coo',         label: 'COO อนุมัติให้ซ่อม', short: 'COO', accent: '#0a6e2c' },
 ];
 
 // Risk-assessment topics, taken from the paper form EN-Rec.119-9
@@ -47,10 +45,8 @@ const RISK_LEVELS = [
 // ---- Helpers ----
 function emptyApprovals() {
   return {
-    deptManager: { status: 'pending', name: '', date: '', note: '' },
     qaRisk:      { status: 'pending', name: '', date: '', note: '', riskLevel: '' },
     safety:      { status: 'pending', name: '', date: '', note: '', goldenRules: Array(10).fill(false) },
-    coo:         { status: 'pending', name: '', date: '', note: '' },
   };
 }
 
@@ -103,8 +99,13 @@ function isRejected(r) {
   if (isLegacy(r)) return false;
   return APPROVAL_ROLES.some(role => r.approvals[role.key]?.status === 'rejected');
 }
+// โฟลว์ใหม่: แจ้งซ่อม → แอดมินมอบหมาย → ช่างประเมิน (assessedAt) → QA → Safety อนุมัติ → ช่างซ่อม
+// ใบงานจะอยู่ในขั้น "รออนุมัติ" ที่ QA/Safety ได้ก็ต่อเมื่อช่างประเมินและส่งมาแล้วเท่านั้น
+function awaitingApproval(r) {
+  return !!r && r.status === 'รออนุมัติ' && !!r.assessedAt && !isFullyApproved(r) && !isRejected(r);
+}
 function approvalProgress(r) {
-  if (isLegacy(r)) return { approved: 4, total: 4, pending: 0, rejected: 0 };
+  if (isLegacy(r)) return { approved: APPROVAL_ROLES.length, total: APPROVAL_ROLES.length, pending: 0, rejected: 0 };
   let approved = 0, rejected = 0, pending = 0;
   for (const role of APPROVAL_ROLES) {
     const s = r.approvals[role.key]?.status;
@@ -112,7 +113,7 @@ function approvalProgress(r) {
     else if (s === 'rejected') rejected++;
     else pending++;
   }
-  return { approved, total: 4, pending, rejected };
+  return { approved, total: APPROVAL_ROLES.length, pending, rejected };
 }
 
 // ---- Visual: small badge dots showing each role's status ----
@@ -242,6 +243,19 @@ const ApprovalRequestSummary = ({ request: r }) => {
           <div><div style={lbl}>ภาพประกอบ ({r.photos.length})</div>
             <div style={{ marginTop: 4 }}><PhotoGallery photos={r.photos} thumb={72} /></div></div>
         )}
+        {(r.assignee || r.repairDecision || (r.techMethods && r.techMethods.length) || r.eta || r.techDetail) && (
+          <div className="glass-soft rounded-xl p-3 flex flex-col gap-2" style={{ border: '1px solid rgba(108,184,255,0.35)' }}>
+            <div style={{ ...lbl, color: '#8ad6ff' }}>ผลการประเมินของช่าง</div>
+            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+              <F label="ช่างผู้รับผิดชอบ">{r.assignee}</F>
+              <F label="ประเมินว่า">{r.repairDecision}</F>
+              <F label="คาดว่าจะแล้วเสร็จ">{r.eta ? fmtDate(r.eta) : ''}</F>
+              <F label="ผู้รับเหมา">{r.contractor}</F>
+            </div>
+            <div><div style={lbl}>แนวทางการซ่อม</div><div style={{ marginTop: 4 }}>{(r.techMethods && r.techMethods.length) ? chips(r.techMethods) : '-'}</div></div>
+            {r.techDetail && <div><div style={lbl}>รายละเอียด / ข้อสังเกตจากช่าง</div><div style={{ marginTop: 2 }}>{r.techDetail}</div></div>}
+          </div>
+        )}
         <div><div style={{ ...lbl, marginBottom: 6 }}>ผลการอนุมัติ / ประเมินของขั้นก่อนหน้า</div><ApprovalTimeline request={r} /></div>
       </div>
     </details>
@@ -359,7 +373,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
           }}>
             {currentUser
               ? <>บัญชี <b>{currentUser.name}</b> ({currentUser.role}) ไม่มีสิทธิ์อนุมัติใบงานนี้</>
-              : <>ต้องเข้าสู่ระบบเป็น ผจก./QA/Safety/COO ก่อนจึงอนุมัติได้</>}
+              : <>ต้องเข้าสู่ระบบเป็น QA/Safety ก่อนจึงอนุมัติได้</>}
           </div>
           {!currentUser && window.__requestLogin && (
             <button className="btn btn-primary" onClick={() => { onClose(); window.__requestLogin('กรุณาเข้าสู่ระบบเพื่ออนุมัติ'); }}>
@@ -610,6 +624,6 @@ function applyApproval(request, roleKey, slot) {
 // Export to window globals
 Object.assign(window, {
   GOLDEN_RULES, APPROVAL_ROLES, RISK_LEVELS, blockingRole, nextApprovalRole,
-  emptyApprovals, isLegacy, isFullyApproved, isRejected, approvalProgress,
+  emptyApprovals, isLegacy, isFullyApproved, isRejected, approvalProgress, awaitingApproval,
   ApprovalDots, ApprovalTimeline, ApprovalDialog, applyApproval,
 });
