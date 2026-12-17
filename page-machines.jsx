@@ -1,7 +1,7 @@
 // Machines page (รายการเครื่องจักร, จัดกลุ่มตามพื้นที่)
 function PageMachines({ db, setDb, nav, currentUser }) {
   // ช่างซ่อมบำรุง: ดูได้อย่างเดียว ไม่เพิ่ม/แก้ไข/ลบเครื่องจักร
-  const ro = !!currentUser && currentUser.role === 'Maintenance';
+  const ro = !!currentUser && (currentUser.role === 'Maintenance' || currentUser.role === 'Reporter');
   const [tab, setTab] = React.useState('ALL');
   const [q, setQ] = React.useState('');
 
