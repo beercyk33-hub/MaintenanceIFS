@@ -145,7 +145,9 @@ async function syncUsersFromCloud(localUsers) {
   let merged = mergeCloudUsers(localUsers, r.data);
   const inCloud = new Set(r.data.map(x => String(x.username || '').toLowerCase()));
   for (const u of merged) {
-    if (u.synced === false && !inCloud.has(u.username)) {
+    // ชีต Users บนคลาวด์ว่าง (เช่น ย้ายฐานข้อมูล) แต่เครื่องนี้มีบัญชีอยู่ → ส่งขึ้นชีตทั้งหมด เพื่อให้เครื่องอื่น/มือถือล็อกอินได้
+    const cloudEmpty = r.data.length === 0 && !!u.passwordHash && !BUILTIN_USERNAMES.includes(u.username);
+    if ((u.synced === false || cloudEmpty) && !inCloud.has(u.username)) {
       if (await cloudSaveUser(u)) merged = merged.map(x => x.username === u.username ? { ...x, synced: true } : x);
     }
   }
