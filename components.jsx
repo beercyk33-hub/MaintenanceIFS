@@ -101,6 +101,8 @@ const Field = ({ label, children, required, hint, className = '' }) => (
 
 // ---------- Status helpers ----------
 const STATUS_COLORS = {
+  'รอมอบหมาย': 'warn',
+  'รอประเมิน': 'info',
   'รออนุมัติ': 'info',
   'ถูกปฏิเสธ': 'bad',
   'รอรับงาน': 'warn',
