@@ -47,6 +47,8 @@
     if (!a) return true;
     if (me.role === 'Admin') return true;
     if (a.roles && a.roles.indexOf(me.role) >= 0) return true;
+    // ผู้แจ้งซ่อม: แจ้งเตือนเฉพาะเรื่องของพื้นที่แผนกตัวเอง
+    if (me.role === 'Reporter' && a.areas && window.__reporterAreas && a.areas.some(x => window.__reporterAreas.includes(x))) return true;
     return !!(a.names && a.names.some(n => sameName(n, me.name)));
   }
 
@@ -68,7 +70,7 @@
       const what = [r.machineId, r.machineName].filter(Boolean).join(' ');
       if (!p) {
         ev.push({
-          type: 'new', reqId: id, aud: { roles: ['Admin'], names: areaTechs(db, r.area) }, title: 'ใบแจ้งซ่อมใหม่ ' + id,
+          type: 'new', reqId: id, aud: { roles: ['Admin'], names: areaTechs(db, r.area), areas: [r.area] }, title: 'ใบแจ้งซ่อมใหม่ ' + id,
           text: what + (r.symptom ? ' · ' + r.symptom : '') + (r.urgency ? ' (' + r.urgency + ')' : '') + ' · รอแอดมินมอบหมายช่าง',
         });
         continue;
@@ -82,11 +84,11 @@
             text: what + (c.a ? ' · ช่าง ' + c.a + ' ประเมินแล้ว' : '') + ' · รอประเมินความเสี่ยงและอนุมัติ' });
         } else {
           ev.push({ type: 'status', reqId: id, st: c.s,
-            aud: (c.s === 'ถูกปฏิเสธ' || c.s === 'รอรับงาน') ? { names: [c.a] } : { roles: ['Admin'] },
+            aud: (c.s === 'ถูกปฏิเสธ' || c.s === 'รอรับงาน') ? { names: [c.a], areas: [r.area] } : { roles: ['Admin'], areas: [r.area] },
             title: id + ' เปลี่ยนสถานะ', text: (p.s || '-') + ' → ' + (c.s || '-') });
         }
       }
-      if (c.a && p.a !== c.a) ev.push({ type: 'assign', reqId: id, aud: { names: [c.a] }, title: id + ' มอบหมายงานให้ ' + c.a, text: what + ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม' });
+      if (c.a && p.a !== c.a) ev.push({ type: 'assign', reqId: id, aud: { names: [c.a], areas: [r.area] }, title: id + ' มอบหมายงานให้ ' + c.a, text: what + ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม' });
       for (const k of Object.keys(APPR)) {
         if (p.ap[k] !== c.ap[k] && (c.ap[k] === 'approved' || c.ap[k] === 'rejected')) {
           const ok = c.ap[k] === 'approved';
@@ -100,7 +102,7 @@
     const seen = new Set(prev.hist);
     for (const h of (db.repairHistory || [])) {
       if (!h || h.id == null || seen.has(String(h.id))) continue;
-      ev.push({ type: 'record', reqId: h.requestId, aud: { roles: ['Admin'] }, title: 'บันทึกการซ่อม ' + (h.requestId || ''), text: [h.technician && ('ช่าง: ' + h.technician), h.afterStatus].filter(Boolean).join(' · ') });
+      ev.push({ type: 'record', reqId: h.requestId, aud: { roles: ['Admin'], areas: [((db.repairRequests || []).find(q => q && q.id === h.requestId) || {}).area].filter(Boolean) }, title: 'บันทึกการซ่อม ' + (h.requestId || ''), text: [h.technician && ('ช่าง: ' + h.technician), h.afterStatus].filter(Boolean).join(' · ') });
     }
     return ev;
   }
