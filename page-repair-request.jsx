@@ -10,7 +10,7 @@ function PageRepairRequest({ db, setDb, nav }) {
     area: 'PRP',
     reporter: '',
     symptom: '',
-    urgency: 'ปานกลาง',
+    urgency: 'ไม่เร่งด่วน',
     status: 'รออนุมัติ',
     assignee: '',
     note: '',
@@ -240,9 +240,14 @@ function PageRepairRequest({ db, setDb, nav }) {
           </div>
 
           <Field label="ระดับความเร่งด่วน">
-            <select className="select" value={form.urgency} onChange={e => set('urgency', e.target.value)}>
-              {['ต่ำ','ปานกลาง','สูง','ฉุกเฉิน'].map(s => <option key={s}>{s}</option>)}
-            </select>
+            <div className="flex flex-wrap gap-x-6 gap-y-2 items-center" style={{ minHeight: 44 }}>
+              {['เร่งด่วน', 'ไม่เร่งด่วน'].map(u => (
+                <label key={u} className="flex items-center gap-2" style={{ cursor: 'pointer' }}>
+                  <input type="checkbox" checked={form.urgency === u} onChange={() => set('urgency', u)} />
+                  <span>{u}</span>
+                </label>
+              ))}
+            </div>
           </Field>
           <div className="rounded-xl px-4 py-3" style={{
             gridColumn: '1/-1',
