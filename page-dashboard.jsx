@@ -9,7 +9,7 @@ function PageDashboard({ db, setDb, nav }) {
   const counts = React.useMemo(() => {
     const c = { total: requests.length, wait: 0, doing: 0, done: 0, parts: 0, cancel: 0 };
     for (const r of requests) {
-      if (r.status === 'รอรับงาน') c.wait++;
+      if (['รอมอบหมาย', 'รอประเมิน', 'รออนุมัติ', 'ถูกปฏิเสธ', 'รอรับงาน'].includes(r.status)) c.wait++;
       else if (r.status === 'กำลังดำเนินการ') c.doing++;
       else if (r.status === 'ซ่อมเสร็จ') c.done++;
       else if (r.status === 'รออะไหล่') c.parts++;
@@ -243,7 +243,7 @@ function DashboardDetailList({ type, db, onBack }) {
       { label: 'สถานะ', key: 'status' },
     ] : [];
   } else if (type === 'wait') {
-    data = db.repairRequests.filter(r => r.status === 'รอรับงาน');
+    data = db.repairRequests.filter(r => ['รอมอบหมาย', 'รอประเมิน', 'รออนุมัติ', 'ถูกปฏิเสธ', 'รอรับงาน'].includes(r.status));
     title = 'งานแจ้งซ่อม - รอดำเนินการ';
     columns = [
       { label: 'ใบงาน', key: 'id' },
@@ -283,7 +283,7 @@ function DashboardDetailList({ type, db, onBack }) {
 
   // เพิ่มคอลัมน์ ผู้รับผิดชอบ + วันที่คาดว่าจะแล้วเสร็จ ในรายการงานแจ้งซ่อม
   if (['all-requests', 'wait', 'doing', 'done'].includes(type) && columns.length) {
-    columns = [...columns, { label: 'ผู้รับผิดชอบ', key: 'assignee' }, { label: 'คาดว่าจะแล้วเสร็จ', key: 'eta' }];
+    columns = [...columns, ...(type === 'wait' ? [{ label: 'สถานะ', key: 'status' }] : []), { label: 'ผู้รับผิดชอบ', key: 'assignee' }, { label: 'คาดว่าจะแล้วเสร็จ', key: 'eta' }];
   }
 
   return (
