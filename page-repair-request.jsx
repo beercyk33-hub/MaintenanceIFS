@@ -11,7 +11,7 @@ function PageRepairRequest({ db, setDb, nav }) {
     reporter: '',
     symptom: '',
     urgency: 'ไม่เร่งด่วน',
-    status: 'รออนุมัติ',
+    status: 'รอมอบหมาย',
     assignee: '',
     note: '',
     department: '',
@@ -255,7 +255,7 @@ function PageRepairRequest({ db, setDb, nav }) {
             display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.85rem',
           }}>
             <Icon name="bell" size={16} />
-            <span>หลังบันทึก ใบงานจะเข้าสู่ขั้นรออนุมัติจาก <b>ผจก. · QA · Safety · COO</b> ก่อนจึงเริ่มซ่อมได้</span>
+            <span>หลังบันทึก ใบงานจะส่งไปที่ <b>แอดมิน Eng</b> เพื่อมอบหมายช่าง → ช่างประเมินแนวทางซ่อม → <b>QA · Safety</b> ประเมินความเสี่ยงและอนุมัติ → ช่างซ่อมและบันทึกการซ่อม</span>
           </div>
           <div style={{ gridColumn: '1/-1' }}>
             <Field label="หมายเหตุ">
