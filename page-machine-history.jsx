@@ -62,9 +62,12 @@ function AreaOverview({ db, onPick }) {
 
   return (
     <Card padding={false}>
-      <div className="p-4">
-        <div className="h2 flex items-center gap-2 mb-1"><Icon name="history" size={20} /> ประวัติเครื่องจักร</div>
-        <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>เลือกพื้นที่เพื่อดูรายการเครื่องจักร</div>
+      <div className="p-4 flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <div className="h2 flex items-center gap-2 mb-1"><Icon name="history" size={20} /> ประวัติเครื่องจักร</div>
+          <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>เลือกพื้นที่เพื่อดูรายการเครื่องจักร</div>
+        </div>
+        <MHExportButtons db={db} machineIds={null} title="ประวัติการซ่อมเครื่องจักรทั้งหมด" name="ประวัติเครื่องจักร-ทั้งหมด" />
       </div>
       <div style={{ borderTop: '1px solid var(--line)', padding: '1rem' }}>
         {groups.length === 0 ? (
@@ -113,6 +116,7 @@ function MachineAreaList({ area, db, q, setQ, onBack, onPick }) {
             <div className="h3 truncate flex items-center gap-2"><AreaBadge area={area} /> เครื่องจักรในพื้นที่</div>
             <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>{list.length} เครื่อง</div>
           </div>
+          <MHExportButtons db={db} machineIds={db.machines.filter(m => m.area === area).map(m => m.id)} title={'ประวัติการซ่อม พื้นที่ ' + area} name={'ประวัติเครื่องจักร-พื้นที่-' + area} />
         </div>
       </div>
 
@@ -175,6 +179,7 @@ function MachineHistoryDetail({ machine, db, onBack }) {
             <div className="h3 truncate">{machine.id}</div>
             <div className="text-xs" style={{ color: 'var(--ink-dim)', truncate: true }}>{machine.name}</div>
           </div>
+          <MHExportButtons db={db} machineIds={[machine.id]} title={'ประวัติการซ่อม ' + machine.id + ' ' + (machine.name || '')} name={'ประวัติเครื่องจักร-' + machine.id} />
         </div>
       </div>
 
@@ -234,23 +239,48 @@ function MachineHistoryDetail({ machine, db, onBack }) {
 
             {tab === 'repairs' && (
               repairs.length === 0 ? <Empty icon="wrench" title="ยังไม่มีงานแจ้งซ่อม" /> : (
-                <div className="tbl-wrap" style={{ maxHeight: 'none' }}>
-                  <table className="tbl">
-                    <thead><tr>
-                      <th>ใบงาน</th><th>วันที่</th><th>อาการ</th><th>ความเร่งด่วน</th><th>สถานะ</th>
-                    </tr></thead>
-                    <tbody>
-                      {repairs.map(r => (
-                        <tr key={r.id}>
-                          <td className="font-semibold num">{r.id}</td>
-                          <td className="num">{fmtDate(r.date)}</td>
-                          <td style={{ maxWidth: 320 }}>{r.symptom}</td>
-                          <td><StatusTag value={r.urgency} colorMap={URGENCY_COLORS} /></td>
-                          <td><StatusTag value={r.status} /></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="flex flex-col gap-3">
+                  {repairs.map(r => {
+                    const h = histories.find(x => x.requestId === r.id) || {};
+                    const F = (label, value, span) => (value === undefined || value === null || value === '') ? null : (
+                      <div style={span ? { gridColumn: '1/-1' } : undefined}><DetailField label={label} value={String(value)} /></div>
+                    );
+                    return (
+                      <div key={r.id} className="glass-soft rounded-2xl p-4 flex flex-col gap-3">
+                        <div className="flex items-start justify-between gap-3 flex-wrap">
+                          <div>
+                            <div className="font-bold num">{r.id}</div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>แจ้งเมื่อ {fmtDate(r.date)} {r.time || ''} · ผู้แจ้ง {r.reporter || '-'}</div>
+                          </div>
+                          <div className="flex gap-2 flex-wrap">
+                            <StatusTag value={r.urgency} colorMap={URGENCY_COLORS} />
+                            <StatusTag value={r.status} />
+                          </div>
+                        </div>
+                        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+                          {F('อาการเสีย', r.symptom, true)}
+                          {F('ผู้รับผิดชอบ', r.assignee)}
+                          {F('สถานะงานช่าง', r.workStatus)}
+                          {F('คาดว่าจะแล้วเสร็จ', r.eta ? fmtDate(r.eta) : '')}
+                          {F('แนวทางการซ่อม', MHJoin(r.techMethods))}
+                          {F('ผู้รับเหมา', r.contractor)}
+                          {F('รายละเอียดจากช่าง', r.techDetail, true)}
+                          {h.id && <div style={{ gridColumn: '1/-1', fontWeight: 700, color: 'var(--accent)', marginTop: 4 }}>รายละเอียดการแก้ไข</div>}
+                          {F('วันที่เริ่มซ่อม', h.startDate ? fmtDate(h.startDate) + (h.startTime ? ' ' + h.startTime : '') : '')}
+                          {F('วันที่ซ่อมเสร็จ', h.endDate ? fmtDate(h.endDate) + (h.endTime ? ' ' + h.endTime : '') : '')}
+                          {F('รายละเอียดการซ่อม', h.detail, true)}
+                          {F('สาเหตุของปัญหา', h.cause, true)}
+                          {F('วิธีแก้ไข', h.solution, true)}
+                          {F('การป้องกันการเกิดซ้ำ', h.prevention, true)}
+                          {F('อะไหล่ที่ใช้', h.parts)}
+                          {F('ค่าใช้จ่าย', h.cost ? Number(h.cost).toLocaleString() + ' บาท' : '')}
+                          {F('ผู้ดำเนินการซ่อม', h.technician)}
+                          {F('สถานะหลังซ่อม', h.afterStatus)}
+                          {F('ผลการทดสอบหลังซ่อม', h.testResult, true)}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )
             )}
@@ -282,6 +312,116 @@ function MachineHistoryDetail({ machine, db, onBack }) {
           <div style={{ height: 20 }} />
         </div>
       </div>
+    </div>
+  );
+}
+
+// ===== ส่งออกประวัติ (Excel / PDF) =====
+function MHJoin(a) { return Array.isArray(a) ? a.join(', ') : (a || ''); }
+function MHColumns() {
+  return [
+    ['รหัสเครื่องจักร', (r) => r.machineId], ['ชื่อเครื่องจักร', (r) => r.machineName], ['พื้นที่', (r) => r.area],
+    ['ใบงาน', (r) => r.id], ['วันที่แจ้ง', (r) => r.date], ['เวลาแจ้ง', (r) => r.time], ['ผู้แจ้ง', (r) => r.reporter],
+    ['อาการเสีย', (r) => r.symptom], ['ความเร่งด่วน', (r) => r.urgency], ['สถานะ', (r) => r.status],
+    ['ผู้รับผิดชอบ', (r) => r.assignee], ['สถานะงานช่าง', (r) => r.workStatus], ['แนวทางการซ่อม', (r) => MHJoin(r.techMethods)],
+    ['ผู้รับเหมา', (r) => r.contractor], ['วันที่คาดว่าจะแล้วเสร็จ', (r) => r.eta], ['รายละเอียดจากช่าง', (r) => r.techDetail],
+    ['วันที่เริ่มซ่อม', (r, h) => h.startDate], ['วันที่ซ่อมเสร็จ', (r, h) => h.endDate],
+    ['เวลาเริ่มซ่อม', (r, h) => h.startTime], ['เวลาซ่อมเสร็จ', (r, h) => h.endTime],
+    ['รายละเอียดการซ่อม', (r, h) => h.detail], ['สาเหตุของปัญหา', (r, h) => h.cause],
+    ['การป้องกันการเกิดซ้ำ', (r, h) => h.prevention], ['วิธีแก้ไข', (r, h) => h.solution],
+    ['อะไหล่ที่ใช้', (r, h) => h.parts], ['ค่าใช้จ่าย (บาท)', (r, h) => h.cost],
+    ['ผู้ดำเนินการซ่อม', (r, h) => h.technician], ['ผลการทดสอบหลังซ่อม', (r, h) => h.testResult],
+    ['สถานะหลังซ่อม', (r, h) => h.afterStatus],
+  ];
+}
+function MHRows(db, machineIds) {
+  const set = machineIds ? new Set(machineIds) : null;
+  const hist = db.repairHistory || [];
+  return (db.repairRequests || [])
+    .filter(r => r && (!set || set.has(r.machineId)))
+    .slice()
+    .sort((a, b) => String(a.machineId).localeCompare(String(b.machineId)) || String(b.date || '').localeCompare(String(a.date || '')))
+    .map(r => ({ r, h: hist.find(x => x.requestId === r.id) || {} }));
+}
+function MHExportExcel(db, machineIds, fileName) {
+  if (!window.XLSX) { toast('error', 'ไลบรารี Excel ไม่พร้อม'); return; }
+  const rows = MHRows(db, machineIds);
+  const cols = MHColumns();
+  const set = machineIds ? new Set(machineIds) : null;
+  const pm = (db.pmRecords || []).filter(p => !set || set.has(p.machineId));
+  if (!rows.length && !pm.length) { toast('warning', 'ไม่มีข้อมูลให้ส่งออก'); return; }
+  const wb = window.XLSX.utils.book_new();
+  const data = rows.map(({ r, h }) => { const o = {}; cols.forEach(([label, fn]) => { const x = fn(r, h); o[label] = x === undefined || x === null ? '' : x; }); return o; });
+  const ws = window.XLSX.utils.json_to_sheet(data.length ? data : [{}]);
+  ws['!cols'] = cols.map(([label]) => ({ wch: /อาการ|รายละเอียด|สาเหตุ|วิธี|ป้องกัน|ทดสอบ/.test(label) ? 40 : 16 }));
+  window.XLSX.utils.book_append_sheet(wb, ws, 'ประวัติการซ่อม');
+  const pmData = pm.map(p => ({ 'รหัสเครื่องจักร': p.machineId, 'วันที่': p.doneDate, 'รายการ': p.item, 'ความถี่': p.frequency, 'ผู้ดำเนินการ': p.doneBy || '', 'หมายเหตุ': p.note || '' }));
+  if (pmData.length) window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(pmData), 'ประวัติ PM');
+  window.XLSX.writeFile(wb, fileName + '.xlsx');
+  toast('success', 'ดาวน์โหลด Excel แล้ว');
+}
+async function MHExportPDF(db, machineIds, title, fileName) {
+  if (!window.html2canvas || !window.jspdf) { toast('error', 'ไลบรารี PDF ไม่พร้อม'); return; }
+  const rows = MHRows(db, machineIds);
+  if (!rows.length) { toast('warning', 'ไม่มีข้อมูลการซ่อมให้ส่งออก'); return; }
+  const cols = MHColumns();
+  const esc = (t) => String(t === undefined || t === null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\n/g, '<br/>');
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111;font-family:Sarabun,"Noto Sans Thai",sans-serif;font-size:13px;line-height:1.45;';
+  let html = '<div style="padding:24px 28px 8px"><div style="font-size:20px;font-weight:700">' + esc(title) + '</div><div style="color:#555">พิมพ์เมื่อ ' + esc(new Date().toLocaleString('th-TH')) + ' · ทั้งหมด ' + rows.length + ' ใบงาน</div></div>';
+  let lastMachine = null;
+  rows.forEach(({ r, h }) => {
+    let block = '<div style="padding:6px 28px">';
+    if (r.machineId !== lastMachine) {
+      block += '<div style="margin-top:8px;padding:6px 10px;background:#e8f0fe;border-left:4px solid #2a5bd7;font-weight:700">' + esc(r.machineId) + ' · ' + esc(r.machineName) + ' (' + esc(r.area) + ')</div>';
+      lastMachine = r.machineId;
+    }
+    block += '<table style="width:100%;border-collapse:collapse;margin-top:6px"><tr><td colspan="2" style="background:#f3f4f6;padding:4px 8px;font-weight:700;border:1px solid #d1d5db">ใบงาน ' + esc(r.id) + ' · ' + esc(r.date || '') + ' · ' + esc(r.status || '') + '</td></tr>';
+    cols.forEach(([label, fn]) => {
+      if (label === 'รหัสเครื่องจักร' || label === 'ชื่อเครื่องจักร' || label === 'พื้นที่' || label === 'ใบงาน') return;
+      const val = fn(r, h);
+      if (val === undefined || val === null || val === '') return;
+      block += '<tr><td style="width:170px;padding:3px 8px;border:1px solid #e5e7eb;color:#444;vertical-align:top">' + esc(label) + '</td><td style="padding:3px 8px;border:1px solid #e5e7eb;vertical-align:top">' + esc(val) + '</td></tr>';
+    });
+    block += '</table></div>';
+    html += block;
+  });
+  wrap.innerHTML = html;
+  document.body.appendChild(wrap);
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    const pageW = 210, pageH = 297, margin = 8, w = pageW - margin * 2;
+    let y = margin;
+    for (const el of Array.from(wrap.children)) {
+      const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+      let h = canvas.height * w / canvas.width;
+      let ww = w;
+      const maxH = pageH - margin * 2;
+      if (h > maxH) { ww = w * maxH / h; h = maxH; }
+      if (y + h > pageH - margin && y > margin) { pdf.addPage(); y = margin; }
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', margin, y, ww, h);
+      y += h;
+    }
+    pdf.save(fileName + '.pdf');
+    toast('success', 'ดาวน์โหลด PDF แล้ว');
+  } catch (e) {
+    toast('error', 'สร้าง PDF ไม่สำเร็จ: ' + (e && e.message || e));
+  } finally {
+    wrap.remove();
+  }
+}
+function MHExportButtons({ db, machineIds, title, name }) {
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <div className="flex gap-2 flex-shrink-0">
+      <button className="btn btn-good btn-sm" onClick={() => MHExportExcel(db, machineIds, name)}>
+        <Icon name="xls" size={14} /> Excel
+      </button>
+      <button className="btn btn-danger btn-sm" disabled={busy} onClick={async () => { setBusy(true); try { await MHExportPDF(db, machineIds, title, name); } finally { setBusy(false); } }}>
+        <Icon name="pdf" size={14} /> {busy ? 'กำลังสร้าง…' : 'PDF'}
+      </button>
     </div>
   );
 }
