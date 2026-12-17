@@ -6,6 +6,7 @@
 function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   // ช่างซ่อมบำรุง: ดูได้อย่างเดียว (ทำงานจากเมนู "งานของฉัน")
   const ro = !!currentUser && currentUser.role === 'Maintenance';
+  const ro2 = ro || (!!currentUser && currentUser.role === 'Reporter'); // ผู้แจ้งซ่อม: ดูได้อย่างเดียว (แจ้งใหม่ได้)
   const [selectedStatus, setSelectedStatus] = React.useState(null);
   const [q, setQ] = React.useState('');
   const [detail, setDetail] = React.useState(null);
@@ -184,7 +185,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                             <button className="btn btn-ghost btn-sm" title="รายละเอียด" onClick={() => setDetail(r)}>
                               <Icon name="eye" size={13} />
                             </button>
-                            {window.awaitingApproval(r) && !ro && (
+                            {window.awaitingApproval(r) && !ro2 && (
                               <button className="btn btn-sm"
                                       title={currentUser ? 'อนุมัติ' : 'เข้าสู่ระบบเพื่ออนุมัติ'}
                                       onClick={() => {
@@ -195,10 +196,10 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                                 <Icon name="check" size={13} />
                               </button>
                             )}
-                            {!ro && (<button className="btn btn-ghost btn-sm" title="แก้ไขสถานะ" onClick={() => updateStatus(r)}>
+                            {!ro2 && (<button className="btn btn-ghost btn-sm" title="แก้ไขสถานะ" onClick={() => updateStatus(r)}>
                               <Icon name="edit" size={13} />
                             </button>)}
-                            {r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก' && r.status !== 'ถูกปฏิเสธ' && window.isFullyApproved(r) && !ro && (
+                            {r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก' && r.status !== 'ถูกปฏิเสธ' && window.isFullyApproved(r) && !ro2 && (
                               <button className="btn btn-good btn-sm" title="ปิดงาน" onClick={() => closeWork(r)}>
                                 <Icon name="check" size={13} />
                               </button>
@@ -224,7 +225,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                    <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                      <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                    </button>
-                   {!ro && <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
+                   {!ro2 && <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
                      <Icon name="edit" size={14} /> บันทึกประวัติการซ่อม
                    </button>}
                  </>
@@ -340,7 +341,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                  <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                    <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                  </button>
-                 {!ro && <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
+                 {!ro2 && <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
                    <Icon name="edit" size={14} /> บันทึกประวัติการซ่อม
                  </button>}
                </>
