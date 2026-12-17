@@ -91,14 +91,8 @@ function PageDashboard({ db, setDb, nav }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Live IoT sensor strip */}
-      {window.IoTStrip && <window.IoTStrip onOpen={() => nav && nav('iot')} />}
-
       {/* KPI row */}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-        <div onClick={() => setDetailView('machines')} style={{ cursor: 'pointer' }}>
-          <KPI label="เครื่องจักรทั้งหมด"   value={machines.length}    icon="machine"  color="#38e0ff" sub={Object.keys(machinesByArea).length + ' พื้นที่'} />
-        </div>
         <div onClick={() => setDetailView('all-requests')} style={{ cursor: 'pointer' }}>
           <KPI label="งานแจ้งซ่อมทั้งหมด"   value={counts.total}       icon="wrench"   color="#6c8cff" />
         </div>
@@ -110,9 +104,6 @@ function PageDashboard({ db, setDb, nav }) {
         </div>
         <div onClick={() => setDetailView('done')} style={{ cursor: 'pointer' }}>
           <KPI label="ซ่อมเสร็จแล้ว"        value={counts.done}        icon="check"    color="#34e3a5" />
-        </div>
-        <div onClick={() => setDetailView('pm-due')} style={{ cursor: 'pointer' }}>
-          <KPI label="PM ถึงกำหนด"         value={pmDue}              icon="calendar" color="#ff9ec7" />
         </div>
       </div>
 
@@ -170,7 +161,7 @@ function PageDashboard({ db, setDb, nav }) {
       </div>
 
       {/* Recent + Machines + Technicians */}
-      <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr)' }}>
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
         <Card title="รายการแจ้งซ่อมล่าสุด"
               action={<button className="btn btn-sm btn-ghost" onClick={() => nav('repair-track')}><Icon name="eye" size={14} /> ดูทั้งหมด</button>}
               padding={false}>
@@ -204,34 +195,6 @@ function PageDashboard({ db, setDb, nav }) {
           )}
         </Card>
 
-        <div className="flex flex-col gap-4">
-          <Card title="เครื่องจักรตามพื้นที่"
-                action={<button className="btn btn-sm btn-ghost" onClick={() => nav('machines')}>ดูทั้งหมด</button>}>
-            <div className="flex flex-col gap-2">
-              {Object.entries(machinesByArea)
-                .sort((a, b) => b[1] - a[1])
-                .map(([area, n]) => {
-                  const pct = Math.round((n / machines.length) * 100);
-                  return (
-                    <div key={area} className="flex items-center gap-3">
-                      <AreaBadge area={area} />
-                      <div className="flex-1">
-                        <div className="flex justify-between items-baseline mb-1">
-                          <span style={{ fontSize: '0.82rem', color: 'var(--ink-dim)' }}>{n} เครื่อง</span>
-                          <span style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>{pct}%</span>
-                        </div>
-                        <div style={{ height: 6, borderRadius: 999, background: 'rgba(255,255,255,0.06)', overflow: 'hidden' }}>
-                          <div style={{ width: pct + '%', height: '100%', background: 'linear-gradient(90deg, #38e0ff, #6c8cff)' }} />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </Card>
-
-          <TechnicianCard db={db} setDb={setDb} />
-        </div>
       </div>
     </div>
   );
