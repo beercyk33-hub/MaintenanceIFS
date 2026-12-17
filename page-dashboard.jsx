@@ -1,5 +1,5 @@
 // Dashboard page
-function PageDashboard({ db, setDb, nav }) {
+function PageDashboard({ db, setDb, nav, currentUser, requestLogin }) {
   const [detailView, setDetailView] = React.useState(null); // null | 'machines' | 'all-requests' | 'wait' | 'doing' | 'done' | 'pm-due'
 
   const machines = db?.machines || [];
@@ -162,38 +162,8 @@ function PageDashboard({ db, setDb, nav }) {
 
       {/* Recent + Machines + Technicians */}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
-        <Card title="รายการแจ้งซ่อมล่าสุด"
-              action={<button className="btn btn-sm btn-ghost" onClick={() => nav('repair-track')}><Icon name="eye" size={14} /> ดูทั้งหมด</button>}
-              padding={false}>
-          {recent.length === 0 ? <div className="p-5"><Empty title="ยังไม่มีงานแจ้งซ่อม" /></div> : (
-            <div className="tbl-wrap" style={{ maxHeight: 360 }}>
-              <table className="tbl">
-                <thead><tr>
-                  <th>วันที่</th><th>เครื่องจักร</th><th>อาการ</th><th>ความเร่งด่วน</th><th>สถานะ</th>
-                </tr></thead>
-                <tbody>
-                  {recent.map(r => (
-                    <tr key={r.id} className="cursor-pointer" onClick={() => nav('repair-track')}>
-                      <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.date)} {r.time}</td>
-                      <td>
-                        <div className="flex items-center gap-2">
-                          <AreaBadge area={r.area} />
-                          <div>
-                            <div className="font-semibold">{r.machineId}</div>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>{r.machineName}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td style={{ maxWidth: 260 }}>{r.symptom}</td>
-                      <td><StatusTag value={r.urgency} colorMap={URGENCY_COLORS} /></td>
-                      <td><StatusTag value={r.status} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
+        {/* ติดตามใบแจ้งซ่อม (ย้ายมาไว้ที่แดชบอร์ด) */}
+        {window.PageRepairTracking && <window.PageRepairTracking db={db} setDb={setDb} nav={nav} currentUser={currentUser} requestLogin={requestLogin} />}
 
       </div>
     </div>
