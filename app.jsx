@@ -18,6 +18,44 @@ const useDB = () => React.useContext(DBContext);
 
 // ช่างซ่อมบำรุงเห็นเฉพาะเมนูเหล่านี้ (รายการเครื่องจักร/ติดตามงานซ่อม ดูได้อย่างเดียว)
 const TECH_MENU = ['mywork', 'dashboard', 'machines', 'repair-track', 'history'];
+// ผู้แจ้งซ่อม (Reporter) เห็นเฉพาะเมนูเหล่านี้ และเห็นข้อมูลเฉพาะพื้นที่ของแผนกตัวเอง
+const REPORTER_MENU = ['repair-new', 'dashboard', 'history', 'repair-track', 'machines'];
+// แผนก -> พื้นที่ (area) ที่เห็นได้  (คืน null = ไม่รู้จักแผนก → ไม่จำกัด)
+function deptAreas(dept) {
+  const d = String(dept || '').toLowerCase().replace(/\s+/g, '');
+  if (!d) return null;
+  if (/ผลิต|production|prp|prc|prb|uht/.test(d)) return ['PRP', 'PRC', 'PRB', 'UHT'];
+  if (/wh|คลัง|warehouse/.test(d)) return ['WH'];
+  if (/qa|qc|คุณภาพ|quality/.test(d)) return ['QA', 'QC'];
+  if (/hr|บุคคล/.test(d)) return ['HR'];
+  if (/r&d|rnd|rd|วิจัย/.test(d)) return ['RD'];
+  if (/acc|บัญชี|account/.test(d)) return ['ACC'];
+  if (/office|ออฟฟิศ|สำนักงาน/.test(d)) return ['OFFICE', 'Office'];
+  if (/safety|saf|she|ความปลอดภัย/.test(d)) return ['SHE', 'Saf'];
+  if (/env|สิ่งแวดล้อม/.test(d)) return ['Env'];
+  if (/eng|วิศวกรรม|ซ่อมบำรุง/.test(d)) return ['Eng'];
+  return null;
+}
+window.deptAreas = deptAreas;
+function reporterAreas(user, db) {
+  if (!user || user.role !== 'Reporter') return null;
+  let dept = user.department;
+  if (!dept && db && db.users) { const u = db.users.find(x => x && x.username === user.username); dept = u && u.department; }
+  return deptAreas(dept);
+}
+function scopeDb(db, areas) {
+  if (!areas) return db;
+  const machines = (db.machines || []).filter(m => areas.includes(m.area));
+  const ids = new Set(machines.map(m => m.id));
+  const repairRequests = (db.repairRequests || []).filter(r => areas.includes(r.area) || ids.has(r.machineId));
+  const rids = new Set(repairRequests.map(r => r.id));
+  return {
+    ...db, machines, repairRequests,
+    repairHistory: (db.repairHistory || []).filter(h => ids.has(h.machineId) || rids.has(h.requestId)),
+    pmRecords: (db.pmRecords || []).filter(x => ids.has(x.machineId)),
+    pmPlans: (db.pmPlans || []).filter(x => ids.has(x.machineId)),
+  };
+}
 const NAV = [
   { key: 'mywork',       label: 'งานของฉัน',          icon: 'user',     roles: ['Maintenance'] },
   { key: 'dashboard',    label: 'Dashboard',          icon: 'dashboard' },
@@ -81,7 +119,7 @@ const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarColla
           <Icon name="plus" size={15} /> เขียนใบแจ้งซ่อม
         </button>
         )}
-        {(!currentUser || currentUser.role !== 'Maintenance') && (
+        {(!currentUser || (currentUser.role !== 'Maintenance' && currentUser.role !== 'Reporter')) && (
         <button className="btn btn-sm" onClick={() => onNav('pm')}>
           <Icon name="calendar" size={15} /> บันทึก PM
         </button>
@@ -114,7 +152,7 @@ const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false, c
     <aside className={'glass rounded-3xl p-3 sidebar-mobile ' + (mobileOpen ? 'open' : '')}
            style={{ width: collapsed ? '70px' : '240px', position: 'sticky', top: 16, alignSelf: 'flex-start', transition: 'width 0.25s ease', overflow: 'hidden' }}>
       <nav className="flex flex-col gap-1">
-        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key))).map(n => (
+        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
           <div key={n.key}
                className={'nav-link ' + (route === n.key ? 'active' : '')}
                onClick={() => { onNav(n.key); onCloseMobile(); }}
@@ -181,7 +219,7 @@ function App() {
   const [loginOpen, setLoginOpen] = React.useState(false);
   const [loginMessage, setLoginMessage] = React.useState('');
 
-  const login = (u) => { if (u && u.role === 'Maintenance') setRoute('mywork'); setCurrentUser(u); window.saveCurrentUser && window.saveCurrentUser(u); setLoginOpen(false); setLoginMessage(''); };
+  const login = (u) => { if (u && u.role === 'Maintenance') setRoute('mywork'); if (u && u.role === 'Reporter') setRoute('repair-new'); setCurrentUser(u); window.saveCurrentUser && window.saveCurrentUser(u); setLoginOpen(false); setLoginMessage(''); };
   const logout = () => { setCurrentUser(null); window.saveCurrentUser && window.saveCurrentUser(null); };
   const requestLogin = (msg) => { setLoginMessage(msg || ''); setLoginOpen(true); };
 
@@ -352,9 +390,11 @@ function App() {
   // ----- page render -----
   // ช่างซ่อมบำรุงเปิดได้เฉพาะเมนูของช่าง — หน้าอื่นพาไป "งานของฉัน"
   const techBlocked = !!currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(route);
-  const props = { db, setDb: setDbAndSave, nav: setRoute, conn, currentUser, requestLogin };
+  const repBlocked = !!currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(route);
+  const viewDb = scopeDb(db, reporterAreas(currentUser, db));
+  const props = { db: viewDb, setDb: setDbAndSave, nav: setRoute, conn, currentUser, requestLogin };
   let page = null;
-  switch (techBlocked ? 'mywork' : route) {
+  switch (techBlocked ? 'mywork' : repBlocked ? 'repair-new' : route) {
     case 'dashboard':    page = <window.PageDashboard {...props} />; break;
     case 'machines':     page = <window.PageMachines {...props} />; break;
     case 'repair-new':   page = <window.PageRepairRequest {...props} />; break;
