@@ -53,6 +53,13 @@ function PageRepairRequest({ db, setDb, nav }) {
     [db.machines, form.area]
   );
 
+  // ถ้าพื้นที่ที่เลือกอยู่นอกสิทธิ์ของแผนก (เช่น ค่าเริ่มต้น PRP) ให้ขยับไปพื้นที่แรกที่เลือกได้
+  React.useEffect(() => {
+    if (areaOptions.length && !areaOptions.includes(form.area)) {
+      setForm(f => ({ ...f, area: areaOptions[0], machineId: '', machineName: '' }));
+    }
+  }, [areaOptions.join('|'), form.area]);
+
   const toggle = (k, v) => setForm(f => {
     const cur = Array.isArray(f[k]) ? f[k] : [];
     return { ...f, [k]: cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v] };
