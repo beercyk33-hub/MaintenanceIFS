@@ -174,10 +174,25 @@ export default async (req) => {
     // เหตุการณ์ "มอบหมาย" / "Safety อนุมัติ" แจ้งไปแล้ว ไม่แจ้งสถานะซ้ำ
     if (ev.kind === 'status' && (ev.st === 'รอประเมิน' || (ev.st === 'รอรับงาน' && safetyDone.has(String(ev.id))))) continue;
     const m = buildMessage(ev, row);
-    if (m) msgs.push({ ...m, reqId: String(row.id), aud: audienceOf(ev, row) });
+    if (m) msgs.push({ ...m, reqId: String(row.id), kind: ev.kind, area: String(row.area || ''), aud: audienceOf(ev, row) });
   }
   const targets = subRows.filter(s => s.endpoint && s.p256dh && s.auth && String(s.id) !== actorSub).slice(0, 300);
   if (!msgs.length || !targets.length) return json({ ok: true, sent: 0, events: msgs.length, subs: targets.length });
+  // ใบแจ้งซ่อมใหม่ → แจ้งช่างที่รับผิดชอบพื้นที่นั้นโดยตรง (นอกจากแอดมิน)
+  if (msgs.some(m => m.kind === 'new')) {
+    let techRows = [];
+    try { techRows = await sheetList('Technicians'); } catch (e) {}
+    const techs = techRows.map(t => {
+      let o = t || {};
+      try { if (o._json) o = { ...o, ...JSON.parse(o._json) }; } catch (e) {}
+      let a = o.areas;
+      if (typeof a === 'string') { try { const j = JSON.parse(a); a = Array.isArray(j) ? j : a.split(','); } catch (e) { a = a.split(','); } }
+      return { name: String(o.name || ''), areas: (Array.isArray(a) ? a : []).map(x => String(x).trim()).filter(Boolean) };
+    });
+    for (const m of msgs) {
+      if (m.kind === 'new') m.aud = { roles: ['Admin'], names: techs.filter(t => t.name && t.areas.includes(m.area)).map(t => t.name) };
+    }
+  }
   // ชื่อผู้ใช้ → ชื่อจริง (ไว้จับคู่กับช่างผู้รับผิดชอบ)
   const nameOf = new Map();
   if (msgs.some(m => m.aud && m.aud.names && m.aud.names.some(Boolean))) {
