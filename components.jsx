@@ -120,6 +120,7 @@ const STATUS_COLORS = {
 };
 const URGENCY_COLORS = {
   'ต่ำ': 'muted', 'ปานกลาง': 'info', 'สูง': 'warn', 'ฉุกเฉิน': 'bad',
+  'เร่งด่วน': 'bad', 'ไม่เร่งด่วน': 'muted',
 };
 
 const StatusTag = ({ value, colorMap = STATUS_COLORS }) => {
