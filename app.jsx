@@ -76,12 +76,16 @@ const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarColla
         <button className="btn btn-ghost btn-sm" onClick={onLoad}>
           <Icon name="download" size={15} /> โหลดข้อมูล
         </button>
+        {(!currentUser || currentUser.role !== 'Maintenance') && (
         <button className="btn btn-sm btn-primary" onClick={() => onNav('repair-new')}>
           <Icon name="plus" size={15} /> เขียนใบแจ้งซ่อม
         </button>
+        )}
+        {(!currentUser || currentUser.role !== 'Maintenance') && (
         <button className="btn btn-sm" onClick={() => onNav('pm')}>
           <Icon name="calendar" size={15} /> บันทึก PM
         </button>
+        )}
         <button className="btn btn-sm" onClick={() => onNav('reports')}>
           <Icon name="chart" size={15} /> ดูรายงาน
         </button>
