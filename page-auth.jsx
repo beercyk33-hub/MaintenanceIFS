@@ -321,7 +321,8 @@ const RegisterForm = ({ users, onUsersSync, onRegister, onClose, onBack }) => {
           <input className="input" value={f.username} onChange={set('username')} placeholder="ชื่อผู้ใช้" autoComplete="off" />
         </Field>
         <Field label="แผนก / ตำแหน่ง">
-          <input className="input" value={f.department} onChange={set('department')} placeholder="เช่น ฝ่ายผลิต" />
+          <input className="input" list="dept-opts" value={f.department} onChange={set('department')} placeholder="เลือกหรือพิมพ์ เช่น ฝ่ายผลิต" />
+          <datalist id="dept-opts">{['ฝ่ายผลิต (PRP PRC PRB UHT)', 'WH', 'QA/QC', 'HR', 'R&D', 'ACC', 'Office', 'Safety', 'ENV', 'Eng'].map(x => <option key={x} value={x} />)}</datalist>
         </Field>
         <Field label="เบอร์โทร">
           <input className="input" value={f.phone} onChange={set('phone')} placeholder="08x-xxx-xxxx" inputMode="tel" />
