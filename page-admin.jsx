@@ -150,6 +150,18 @@ function AdminUsers({ db, setDb }) {
 
   const refresh = async (silent) => {
     const r = await window.Api.list('Users');
+    if (r && r.ok && Array.isArray(r.data) && r.data.length === 0) {
+      // ชีต Users บนคลาวด์ว่าง แต่เครื่องนี้มีบัญชี → ส่งขึ้นชีต เพื่อให้มือถือ/เครื่องอื่นล็อกอินได้
+      let sent = 0;
+      for (const u of ((window.DB && window.DB.load().users) || [])) {
+        if (!u || !u.username || !u.passwordHash || window.BUILTIN_USERNAMES.includes(u.username)) continue;
+        try { if (await window.cloudSaveUser(u)) sent++; } catch (e) {}
+      }
+      if (sent) {
+        setDb(prev => ({ ...prev, users: (prev.users || []).map(x => (x.passwordHash && !window.BUILTIN_USERNAMES.includes(x.username)) ? { ...x, synced: true } : x) }));
+        toast('success', 'ส่งบัญชีผู้ใช้ ' + sent + ' รายการขึ้น Google Sheet แล้ว');
+      }
+    }
     if (r && r.ok && Array.isArray(r.data)) {
       // functional update: merge into the *latest* list, never a stale copy
       setDb(prev => ({ ...prev, users: window.mergeCloudUsers(prev.users, r.data) }));
