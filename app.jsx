@@ -17,12 +17,13 @@ const DBContext = React.createContext(null);
 const useDB = () => React.useContext(DBContext);
 
 const NAV = [
+  { key: 'mywork',       label: 'งานของฉัน',          icon: 'user',     roles: ['Maintenance'] },
   { key: 'dashboard',    label: 'Dashboard',          icon: 'dashboard' },
   { key: 'machines',     label: 'รายการเครื่องจักร', icon: 'machine'   },
   { key: 'repair-new',   label: 'เขียนใบแจ้งซ่อม',    icon: 'wrench'    },
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
   { key: 'assign',       label: 'มอบหมายงานช่าง',     icon: 'user',     adminOnly: true },
-  { key: 'myjobs',       label: 'งานที่ได้รับมอบหมาย', icon: 'user',     roles: ['Maintenance', 'Admin'] },
+  { key: 'mywork',       label: 'งานของช่าง (ดูแทน)',  icon: 'user',     roles: ['Admin'] },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar'  },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
   { key: 'reports',      label: 'รายงาน & สถิติ',     icon: 'chart'     },
@@ -174,7 +175,7 @@ function App() {
   const [loginOpen, setLoginOpen] = React.useState(false);
   const [loginMessage, setLoginMessage] = React.useState('');
 
-  const login = (u) => { setCurrentUser(u); window.saveCurrentUser && window.saveCurrentUser(u); setLoginOpen(false); setLoginMessage(''); };
+  const login = (u) => { if (u && u.role === 'Maintenance') setRoute('mywork'); setCurrentUser(u); window.saveCurrentUser && window.saveCurrentUser(u); setLoginOpen(false); setLoginMessage(''); };
   const logout = () => { setCurrentUser(null); window.saveCurrentUser && window.saveCurrentUser(null); };
   const requestLogin = (msg) => { setLoginMessage(msg || ''); setLoginOpen(true); };
 
@@ -357,6 +358,7 @@ function App() {
     case 'iot':          page = <window.PageIoT {...props} />; break;
     case 'assign':       page = <window.PageAssign {...props} />; break;
     case 'myjobs':       page = <window.PageMyJobs {...props} />; break;
+    case 'mywork':       page = <window.PageMyWork {...props} />; break;
     case 'admin':        page = adminUnlocked ? <window.PageAdmin {...props} /> : null; break;
     default: page = <window.PageDashboard {...props} />;
   }
