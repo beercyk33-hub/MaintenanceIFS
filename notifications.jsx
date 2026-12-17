@@ -45,7 +45,8 @@
     if (!me) return false;
     const a = ev.aud;
     if (!a) return true;
-    if (me.role === 'Admin') return true;
+    // แอดมิน Eng / QA / Safety เห็นความเคลื่อนไหวของใบแจ้งซ่อมทุกเรื่อง
+    if (me.role === 'Admin' || me.role === 'QA' || me.role === 'Safety') return true;
     if (a.roles && a.roles.indexOf(me.role) >= 0) return true;
     // ผู้แจ้งซ่อม: แจ้งเตือนเฉพาะเรื่องของพื้นที่แผนกตัวเอง
     if (me.role === 'Reporter' && a.areas && window.__reporterAreas && a.areas.some(x => window.__reporterAreas.includes(x))) return true;
