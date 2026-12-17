@@ -26,7 +26,7 @@ function deptAreas(dept) {
   if (!d) return null;
   if (/ผลิต|production|prp|prc|prb|uht/.test(d)) return ['PRP', 'PRC', 'PRB', 'UHT'];
   if (/wh|คลัง|warehouse/.test(d)) return ['WH'];
-  if (/qa|qc|คุณภาพ|quality/.test(d)) return ['QA', 'QC'];
+  if (/qa|qc|คุณภาพ|quality/.test(d)) return ['QC', 'QA'];
   if (/hr|บุคคล/.test(d)) return ['HR'];
   if (/r&d|rnd|rd|วิจัย/.test(d)) return ['RD'];
   if (/acc|บัญชี|account/.test(d)) return ['ACC'];
