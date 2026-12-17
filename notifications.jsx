@@ -50,6 +50,16 @@
     return !!(a.names && a.names.some(n => sameName(n, me.name)));
   }
 
+  // ช่างที่รับผิดชอบพื้นที่นั้น (ติ๊กพื้นที่ไว้ในข้อมูลช่าง) — ใบแจ้งซ่อมใหม่ของพื้นที่นี้เด้งไปหาช่างเหล่านี้โดยตรง
+  function areaTechs(db, area) {
+    if (!area) return [];
+    return ((db && db.technicians) || []).filter(t => {
+      if (!t || !t.name) return false;
+      const a = Array.isArray(t.areas) ? t.areas : String(t.areas || '').split(',').map(x => x.trim());
+      return a.includes(area);
+    }).map(t => t.name);
+  }
+
   function diff(prev, cur, db) {
     const ev = [];
     const reqById = new Map(((db && db.repairRequests) || []).filter(r => r && r.id != null).map(r => [String(r.id), r]));
@@ -58,7 +68,7 @@
       const what = [r.machineId, r.machineName].filter(Boolean).join(' ');
       if (!p) {
         ev.push({
-          type: 'new', reqId: id, aud: { roles: ['Admin'] }, title: 'ใบแจ้งซ่อมใหม่ ' + id,
+          type: 'new', reqId: id, aud: { roles: ['Admin'], names: areaTechs(db, r.area) }, title: 'ใบแจ้งซ่อมใหม่ ' + id,
           text: what + (r.symptom ? ' · ' + r.symptom : '') + (r.urgency ? ' (' + r.urgency + ')' : '') + ' · รอแอดมินมอบหมายช่าง',
         });
         continue;
