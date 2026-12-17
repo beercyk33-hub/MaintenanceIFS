@@ -1,5 +1,48 @@
 // รับเรื่องและมอบหมายงานช่าง — เฉพาะผู้ดูแลระบบ (แอดมิน Eng)
 // โฟลว์: แผนกแจ้งซ่อม → (หน้านี้) แอดมินมอบหมายช่างตามพื้นที่ → ช่างประเมิน → QA/Safety อนุมัติ → ช่างซ่อมและบันทึกการซ่อม
+// รวมข้อมูล "ช่างซ่อมบำรุง" (ตาราง Technicians) กับ "ผู้ใช้งาน" (บัญชีบทบาทช่าง) ให้เป็นชุดเดียวกัน
+//  - จับคู่ด้วย username (หรือชื่อ/ชื่อแรกถ้ายังไม่เคยผูก) แล้วใช้ชื่อตามบัญชีผู้ใช้เป็นหลัก
+//  - ช่างที่มีบัญชีแต่ยังไม่มีในตารางช่าง จะถูกเพิ่มให้ · ชื่อผู้รับผิดชอบในใบแจ้งซ่อมถูกเปลี่ยนตาม
+// คืนค่า null ถ้าไม่มีอะไรต้องแก้ (ทำซ้ำได้ ไม่วน)
+function reconcileTechnicians(db) {
+  const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').trim();
+  const first = (x) => strip(x).split(/\s+/)[0];
+  const same = (a, b) => !!a && !!b && (a === b || (first(a) && first(a) === first(b)));
+  const users = (db.users || []).filter(u => u && u.role === 'Maintenance' && (u.status || 'approved') === 'approved' && u.name);
+  if (!users.length) return null;
+  const techs = (db.technicians || []).map(t => ({ ...t }));
+  const used = new Set();
+  const renames = [];
+  let changed = false;
+  for (const u of users) {
+    const uname = String(u.name).trim();
+    let t = techs.find(x => x.username === u.username)
+      || techs.find(x => !x.username && !used.has(x) && x.name && same(x.name, uname));
+    if (t) {
+      used.add(t);
+      if (t.username !== u.username) { t.username = u.username; changed = true; }
+      if (t.name !== uname) { renames.push([t.name, uname]); t.name = uname; changed = true; }
+      if (!t.phone && u.phone) { t.phone = String(u.phone); changed = true; }
+    } else {
+      const nt = { id: 'T-' + u.username, name: uname, username: u.username, phone: u.phone ? String(u.phone) : '', skills: [], areas: [] };
+      techs.push(nt); used.add(nt); changed = true;
+    }
+  }
+  if (!changed) return null;
+  let reqs = db.repairRequests || [];
+  if (renames.length) {
+    reqs = reqs.map(r => {
+      if (!r || !r.assignee) return r;
+      for (const [from, to] of renames) {
+        if (r.assignee !== to && (r.assignee === from || same(r.assignee, from))) return { ...r, assignee: to };
+      }
+      return r;
+    });
+  }
+  return { ...db, technicians: techs, repairRequests: reqs };
+}
+window.reconcileTechnicians = reconcileTechnicians;
+
 function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
   const isAdmin = !!currentUser && currentUser.role === 'Admin';
   const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').trim();
@@ -19,6 +62,11 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
   const techs = cands.map(c => c.name);
   const [pick, setPick] = React.useState({});
   const [q, setQ] = React.useState('');
+  // ผูกช่าง ↔ บัญชีผู้ใช้ให้เป็นข้อมูลชุดเดียวกัน (ทำเฉพาะเครื่องแอดมิน)
+  React.useEffect(() => {
+    if (!isAdmin) return;
+    if (reconcileTechnicians(db)) setDb(prev => reconcileTechnicians(prev) || prev);
+  }, [isAdmin, db.users, db.technicians]);
 
   if (!isAdmin) {
     return (
@@ -78,7 +126,7 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
         list[i] = { ...t, areas };
       } else {
         const u = (prev.users || []).find(x => x && String(x.name || '').trim() === name);
-        list.push({ id: 'T-' + (u ? u.username : name), name, areas });
+        list.push({ id: 'T-' + (u ? u.username : name), name, username: u ? u.username : '', areas });
       }
       return { ...prev, technicians: list };
     });
@@ -89,7 +137,7 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
   };
 
   const hasAccount = (n) => (db.users || []).some(u => u && u.role === 'Maintenance' && String(u.name || '').trim() === n);
-  const missingTechs = (db.technicians || []).filter(t => t && t.name && !t.areas && !hasAccount(t.name) && !(db.users || []).some(u => u && u.role === 'Maintenance' && same(u.name, t.name)));
+  const missingTechs = (db.technicians || []).filter(t => t && t.name && !t.username && !hasAccount(t.name) && !(db.users || []).some(u => u && u.role === 'Maintenance' && same(u.name, t.name)));
   const createAccounts = async () => {
     if (!missingTechs.length) { toast('info', 'ช่างทุกคนมีบัญชีแล้ว'); return; }
     const used = new Set((db.users || []).map(u => String(u.username).toLowerCase()));
@@ -137,8 +185,8 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
   };
 
   const renderRow = (r, current) => {
-    const resp = cands.filter(c => c.areas.includes(r.area)).map(c => c.name);
-    const others = cands.filter(c => !c.areas.includes(r.area)).map(c => c.name);
+    const resp = cands.filter(c => !c.areas.length || c.areas.includes(r.area)).map(c => c.name);
+    const others = cands.filter(c => c.areas.length && !c.areas.includes(r.area)).map(c => c.name);
     const suggest = !current && resp.length === 1 ? resp[0] : '';
     const chosen = pick[r.id] !== undefined ? pick[r.id] : (current || suggest);
     const opt = (n) => <option key={n} value={n}>{n}{load[n] ? ' (' + load[n] + ' งาน)' : ''}</option>;
@@ -225,7 +273,7 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
 
       <Card title="พื้นที่ที่ช่างรับผิดชอบ">
         <div style={{ color: 'var(--ink-dim)', fontSize: '0.85rem', marginBottom: 12 }}>
-          ติ๊กพื้นที่ที่ช่างแต่ละคนรับผิดชอบ — เมื่อมอบหมายงาน ระบบจะแสดงช่างประจำพื้นที่นั้นก่อน (ถ้ามีคนเดียวจะเลือกให้อัตโนมัติ)
+          ติ๊กพื้นที่ที่ช่างแต่ละคนรับผิดชอบ (ไม่ติ๊กเลย = ทุกพื้นที่ · เป็นข้อมูลชุดเดียวกับ ผู้ดูแลระบบ > ช่างซ่อมบำรุง) — เมื่อมอบหมายงาน ระบบจะแสดงช่างประจำพื้นที่นั้นก่อน (ถ้ามีคนเดียวจะเลือกให้อัตโนมัติ)
         </div>
         {cands.length === 0 ? (
           <div style={{ color: 'var(--ink-faint)' }}>ยังไม่มีรายชื่อช่าง — ลงทะเบียนผู้ใช้บทบาท "ช่างซ่อมบำรุง" หรือสร้างบัญชีช่างด้านล่าง</div>
@@ -254,7 +302,7 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
         </div>
         <div className="flex gap-2 flex-wrap" style={{ marginBottom: 12 }}>
           {(db.technicians || []).map(t => t && t.name ? (
-            <span key={t.id || t.name} className="tag">{t.name}: {hasAccount(t.name) ? 'มีบัญชีแล้ว' : 'ยังไม่มีบัญชี'}</span>
+            <span key={t.id || t.name} className="tag">{t.name}: {(t.username || hasAccount(t.name)) ? 'มีบัญชีแล้ว' : 'ยังไม่มีบัญชี'}</span>
           ) : null)}
         </div>
         <button className="btn btn-primary btn-sm" disabled={!missingTechs.length} onClick={createAccounts}>
