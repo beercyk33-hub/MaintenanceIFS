@@ -15,8 +15,8 @@ const SHEET_ID = process.env.SHEET_ID || '1fA1Zi81Pf1o8RNZxPxojbqIwv1Yq6L_FcEg07
 const SITE = process.env.SITE_URL || 'https://maintenance-ifs.netlify.app/';
 const SUBJECT = process.env.VAPID_SUBJECT || SITE;       // a https:// URL or mailto: address
 const FRESH_MS = 30 * 60 * 1000;           // a change older than this is not announced
-const APPR = { deptManager: 'ผู้จัดการแผนก', qaRisk: 'QA', safety: 'Safety', coo: 'COO' };
-const NEXT = { deptManager: 'QA', qaRisk: 'Safety', safety: 'COO' };   // approval order
+const APPR = { qaRisk: 'QA', safety: 'Safety' };
+const NEXT = { qaRisk: 'Safety' };   // approval order (QA → Safety)
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const unb64u = (s) => Buffer.from(String(s), 'base64url');
@@ -103,13 +103,32 @@ export function buildMessage(ev, row) {
   const what = [row.machineId, row.machineName].filter(Boolean).join(' ');
   const sym = row.symptom ? ' · ' + String(row.symptom).slice(0, 60) : '';
   switch (ev.kind) {
-    case 'new':    return { title: 'ใบแจ้งซ่อมใหม่ ' + id, body: what + sym + (row.urgency ? ' (' + row.urgency + ')' : '') };
-    case 'status': return { title: id + ' เปลี่ยนสถานะ', body: (what ? what + ' → ' : '') + (row.status || '') };
-    case 'assign': return { title: id + ' มอบหมายงาน', body: 'ผู้รับผิดชอบ: ' + (row.assignee || '-') };
-    case 'approve': return { title: id + ' · ' + APPR[ev.k] + ' อนุมัติแล้ว', body: what + (NEXT[ev.k] ? ' · ส่งต่อให้ ' + NEXT[ev.k] + ' ประเมิน/อนุมัติ' : '') };
-    case 'reject': return { title: id + ' · ' + APPR[ev.k] + ' ไม่อนุมัติ', body: what };
+    case 'new':    return { title: 'ใบแจ้งซ่อมใหม่ ' + id, body: what + sym + (row.urgency ? ' (' + row.urgency + ')' : '') + ' · รอแอดมินมอบหมายช่าง' };
+    case 'status':
+      if (ev.st === 'รออนุมัติ') return { title: id + ' รอ QA ประเมินความเสี่ยง', body: what + (row.assignee ? ' · ช่าง ' + row.assignee + ' ประเมินแล้ว' : '') + ' · รอประเมินความเสี่ยงและอนุมัติ' };
+      return { title: id + ' เปลี่ยนสถานะ', body: (what ? what + ' → ' : '') + (row.status || '') };
+    case 'assign': return { title: id + ' มอบหมายงานให้ ' + (row.assignee || '-'), body: what + ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม' };
+    case 'approve': return { title: id + ' · ' + APPR[ev.k] + ' อนุมัติแล้ว', body: what + (NEXT[ev.k] ? ' · ส่งต่อให้ ' + NEXT[ev.k] + ' ประเมิน/อนุมัติ' : ' · อนุมัติครบแล้ว ช่างเข้าซ่อมและบันทึกการซ่อมได้') };
+    case 'reject': return { title: id + ' · ' + APPR[ev.k] + ' ไม่อนุมัติ', body: what + ' · ให้ช่างแก้ไขแล้วส่งใหม่' };
     case 'record': return { title: 'บันทึกการซ่อม ' + id, body: what };
     default: return null;
+  }
+}
+// ใครควรได้รับแจ้ง (Admin ได้ทุกเรื่อง): แจ้งใหม่ → แอดมิน, มอบหมาย → ช่าง, ช่างประเมินแล้ว → QA, QA อนุมัติ → Safety, Safety อนุมัติ/ปฏิเสธ → ช่าง
+const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').trim();
+const firstWord = (x) => strip(x).split(/\s+/)[0];
+const sameName = (a, b) => !!a && !!b && (a === b || (firstWord(a) && firstWord(a) === firstWord(b)));
+export function audienceOf(ev, row) {
+  const a = row.assignee || '';
+  switch (ev.kind) {
+    case 'assign': return { roles: ['Admin'], names: [a] };
+    case 'status':
+      if (ev.st === 'รออนุมัติ') return { roles: ['Admin', 'QA'] };
+      if (ev.st === 'ถูกปฏิเสธ' || ev.st === 'รอรับงาน') return { roles: ['Admin'], names: [a] };
+      return { roles: ['Admin'] };
+    case 'approve': return ev.k === 'qaRisk' ? { roles: ['Admin', 'Safety'] } : { roles: ['Admin'], names: [a] };
+    case 'reject': return { roles: ['Admin'], names: [a] };
+    default: return { roles: ['Admin'] };
   }
 }
 function checkEvent(ev, row) {
@@ -148,20 +167,31 @@ export default async (req) => {
   const [reqRows, subRows] = await Promise.all([sheetList('RepairRequests'), sheetList('PushSubs')]);
   const byId = new Map(reqRows.map(r => [String(r.id), r]));
   const msgs = [];
+  const safetyDone = new Set(events.filter(e => e && e.kind === 'approve' && e.k === 'safety').map(e => String(e.id)));
   for (const ev of events) {
     const row = byId.get(String(ev && ev.id));
     if (!checkEvent(ev, row)) continue;
+    // เหตุการณ์ "มอบหมาย" / "Safety อนุมัติ" แจ้งไปแล้ว ไม่แจ้งสถานะซ้ำ
+    if (ev.kind === 'status' && (ev.st === 'รอประเมิน' || (ev.st === 'รอรับงาน' && safetyDone.has(String(ev.id))))) continue;
     const m = buildMessage(ev, row);
-    if (m) msgs.push({ ...m, reqId: String(row.id) });
+    if (m) msgs.push({ ...m, reqId: String(row.id), aud: audienceOf(ev, row) });
   }
   const targets = subRows.filter(s => s.endpoint && s.p256dh && s.auth && String(s.id) !== actorSub).slice(0, 300);
   if (!msgs.length || !targets.length) return json({ ok: true, sent: 0, events: msgs.length, subs: targets.length });
+  // ชื่อผู้ใช้ → ชื่อจริง (ไว้จับคู่กับช่างผู้รับผิดชอบ)
+  const nameOf = new Map();
+  if (msgs.some(m => m.aud && m.aud.names && m.aud.names.some(Boolean))) {
+    try { for (const u of await sheetList('Users')) nameOf.set(String(u.username || '').toLowerCase(), String(u.name || '')); } catch (e) {}
+  }
+  const pick = (m) => targets.filter(s => s.role === 'Admin'
+    || ((m.aud && m.aud.roles) || []).includes(s.role)
+    || ((m.aud && m.aud.names) || []).some(n => sameName(n, nameOf.get(String(s.username || '').toLowerCase()))));
 
   const dead = [];
   let sent = 0;
   for (const m of msgs) {
     const payload = JSON.stringify({ title: m.title, body: m.body, tag: 'req-' + m.reqId, url: SITE, reqId: m.reqId });
-    await Promise.all(targets.map(async (s) => {
+    await Promise.all(pick(m).map(async (s) => {
       try {
         const st = await sendOne(s, payload, keys);
         if (st === 404 || st === 410) dead.push(String(s.id));
