@@ -16,6 +16,8 @@ function useStickyState(key, initial) {
 const DBContext = React.createContext(null);
 const useDB = () => React.useContext(DBContext);
 
+// ช่างซ่อมบำรุงเห็นเฉพาะเมนูเหล่านี้ (รายการเครื่องจักร/ติดตามงานซ่อม ดูได้อย่างเดียว)
+const TECH_MENU = ['mywork', 'dashboard', 'machines', 'repair-track', 'history'];
 const NAV = [
   { key: 'mywork',       label: 'งานของฉัน',          icon: 'user',     roles: ['Maintenance'] },
   { key: 'dashboard',    label: 'Dashboard',          icon: 'dashboard' },
@@ -108,7 +110,7 @@ const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false, c
     <aside className={'glass rounded-3xl p-3 sidebar-mobile ' + (mobileOpen ? 'open' : '')}
            style={{ width: collapsed ? '70px' : '240px', position: 'sticky', top: 16, alignSelf: 'flex-start', transition: 'width 0.25s ease', overflow: 'hidden' }}>
       <nav className="flex flex-col gap-1">
-        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.roles || (currentUser && n.roles.includes(currentUser.role)))).map(n => (
+        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key))).map(n => (
           <div key={n.key}
                className={'nav-link ' + (route === n.key ? 'active' : '')}
                onClick={() => { onNav(n.key); onCloseMobile(); }}
@@ -344,9 +346,11 @@ function App() {
   }, [route]);
 
   // ----- page render -----
+  // ช่างซ่อมบำรุงเปิดได้เฉพาะเมนูของช่าง — หน้าอื่นพาไป "งานของฉัน"
+  const techBlocked = !!currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(route);
   const props = { db, setDb: setDbAndSave, nav: setRoute, conn, currentUser, requestLogin };
   let page = null;
-  switch (route) {
+  switch (techBlocked ? 'mywork' : route) {
     case 'dashboard':    page = <window.PageDashboard {...props} />; break;
     case 'machines':     page = <window.PageMachines {...props} />; break;
     case 'repair-new':   page = <window.PageRepairRequest {...props} />; break;
