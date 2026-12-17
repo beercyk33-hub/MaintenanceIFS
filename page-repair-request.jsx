@@ -44,7 +44,7 @@ function PageRepairRequest({ db, setDb, nav }) {
     for (const m of db.machines) if (m.area && !list.includes(m.area)) list.push(m.area);
     // ผู้แจ้งซ่อมเลือกได้เฉพาะพื้นที่ของแผนกตัวเอง
     const cu = window.__currentUser;
-    const scope = cu && cu.role === 'Reporter' && window.deptAreas ? window.deptAreas(cu.department) : null;
+    const scope = cu && cu.role === 'Reporter' ? (window.__reporterAreas || null) : null;
     if (!scope) return list;
     const f = list.filter(x => scope.includes(x));
     const used = f.filter(x => db.machines.some(m => m.area === x));
