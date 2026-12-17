@@ -162,7 +162,7 @@ function RepairFormSheet({ request, history, onClose }) {
     </div>
   );
 
-  const urgent = r.urgency === 'สูง' || r.urgency === 'ฉุกเฉิน';
+  const urgent = r.urgency === 'สูง' || r.urgency === 'ฉุกเฉิน' || r.urgency === 'เร่งด่วน';
   const solutionText = [h.solution, h.detail && h.detail !== h.solution ? h.detail : '', h.parts ? 'อะไหล่: ' + h.parts : '']
     .filter(Boolean).join('\n');
   const requestCause = r.cause || h.cause || '';
