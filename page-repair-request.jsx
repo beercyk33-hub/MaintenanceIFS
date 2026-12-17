@@ -45,7 +45,10 @@ function PageRepairRequest({ db, setDb, nav }) {
     // ผู้แจ้งซ่อมเลือกได้เฉพาะพื้นที่ของแผนกตัวเอง
     const cu = window.__currentUser;
     const scope = cu && cu.role === 'Reporter' && window.deptAreas ? window.deptAreas(cu.department) : null;
-    return scope ? list.filter(x => scope.includes(x)) : list;
+    if (!scope) return list;
+    const f = list.filter(x => scope.includes(x));
+    const used = f.filter(x => db.machines.some(m => m.area === x));
+    return used.length ? used : f;
   }, [db.machines]);
   // Machines of the chosen production line / area
   const areaMachines = React.useMemo(
