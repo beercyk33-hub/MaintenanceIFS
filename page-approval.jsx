@@ -1,5 +1,5 @@
 // Approval workflow for repair requests — strictly in sequence:
-//   ผู้จัดการแผนก → QA ประเมินความเสี่ยง → Safety ประเมินความเสี่ยง → COO อนุมัติ
+//   แผนกแจ้ง → แอดมินมอบหมายช่าง → ช่างประเมิน → QA ประเมินความเสี่ยง → Safety ประเมินความเสี่ยง → ช่างซ่อม
 // A step can only be taken once every earlier step is approved. Any rejection → request status = ถูกปฏิเสธ.
 // All 4 approved → request status moves to รอรับงาน (ready to assign technician).
 // Legacy data without an approvals object is treated as fully approved so old
@@ -413,7 +413,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
         <div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }}>เลือกบทบาทที่อนุมัติ</div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-dim)', marginBottom: 8 }}>
-            ลำดับอนุมัติ: ผจก.แผนก → QA ประเมินความเสี่ยง → Safety ประเมินความเสี่ยง → COO อนุมัติ
+            ลำดับอนุมัติ (หลังช่างประเมินแนวทางซ่อมแล้ว): QA ประเมินความเสี่ยง → Safety ประเมินความเสี่ยง
             {nextApprovalRole(request) && <> · <b>ถึงคิว: {nextApprovalRole(request).label}</b></>}
           </div>
           <div className="flex gap-2 flex-wrap">
