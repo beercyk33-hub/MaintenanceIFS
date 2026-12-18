@@ -49,16 +49,25 @@ function PagePM({ db, setDb, nav }) {
   }, [enriched, q, statusFilter]);
 
   const editPM = async (existing) => {
-    const machineOpts = db.machines.map(m => `<option value="${m.id}" ${existing?.machineId===m.id?'selected':''}>${m.id} - ${m.name}</option>`).join('');
+    const areaList = [...new Set(db.machines.map(m => m.area).filter(Boolean))].sort();
+    const existArea = (db.machines.find(m => m.id === existing?.machineId) || {}).area || '';
+    const areaOpts = areaList.map(a => `<option value="${a}" ${existArea===a?'selected':''}>${a}</option>`).join('');
+    const machOpts = (area) => db.machines.filter(m => !area || m.area === area).map(m => `<option value="${m.id}" ${existing?.machineId===m.id?'selected':''}>${m.id} - ${m.name}</option>`).join('');
+    const machineOpts = machOpts(existArea);
     const techOpts = db.technicians.map(t => `<option value="${t.name}" ${existing?.assignee===t.name?'selected':''}>${t.name}</option>`).join('');
     const freqOpts = Object.keys(PM_FREQ).map(f => `<option value="${f}" ${existing?.frequency===f?'selected':''}>${f}</option>`).join('');
     const html = `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;text-align:left">
-        <div style="grid-column:1/-1"><label class="swl-l">รหัสเครื่องจักร *</label>
-          <select id="pm-machine" class="swal2-select"><option value="">— เลือก —</option>${machineOpts}</select>
+        <div style="grid-column:1/-1"><label class="swl-l">ไลน์ / พื้นที่ *</label>
+          <select id="pm-area" class="swal2-select"><option value="">— เลือกไลน์ —</option>${areaOpts}</select>
         </div>
-        <div style="grid-column:1/-1"><label class="swl-l">รายการตรวจเช็ค *</label>
-          <input id="pm-item" class="swal2-input" value="${(existing?.item ?? '').replace(/"/g,'&quot;')}"/></div>
+        <div style="grid-column:1/-1"><label class="swl-l">เครื่องจักร *</label>
+          <select id="pm-machine" class="swal2-select"><option value="">— เลือกเครื่องจักร —</option>${machineOpts}</select>
+        </div>
+        <div style="grid-column:1/-1"><label class="swl-l">หัวข้อ PM *</label>
+          <div id="pm-topics"></div>
+          ${existing ? '' : '<button type="button" id="pm-addtopic" style="margin:.3rem 0 0 .25rem;padding:.35rem .8rem;border-radius:.6rem;border:1px dashed rgba(56,224,255,.6);background:transparent;color:#38e0ff;font-weight:600;font-size:.8rem;cursor:pointer">+ เพิ่มหัวข้อ PM</button>'}
+        </div>
         <div><label class="swl-l">ความถี่</label>
           <select id="pm-freq" class="swal2-select">${freqOpts}</select></div>
         <div><label class="swl-l">ผู้รับผิดชอบ</label>
@@ -99,10 +108,25 @@ function PagePM({ db, setDb, nav }) {
       html, width: 640,
       showCancelButton: true, confirmButtonText: existing ? 'บันทึก' : 'เพิ่ม', cancelButtonText: 'ยกเลิก',
       focusConfirm: false,
+      didOpen: () => {
+        const ar = document.getElementById('pm-area'), mc = document.getElementById('pm-machine'), box = document.getElementById('pm-topics');
+        ar.onchange = () => { mc.innerHTML = '<option value="">— เลือกเครื่องจักร —</option>' + machOpts(ar.value); };
+        mc.onchange = () => { const m = db.machines.find(x => x.id === mc.value); if (m && m.area) ar.value = m.area; };
+        const addRow = (v) => {
+          const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:.4rem;align-items:center';
+          const inp = document.createElement('input'); inp.className = 'swal2-input pm-item'; inp.placeholder = 'เช่น ตรวจเช็คสายพาน, หยอดจาระบี'; inp.value = v || '';
+          d.appendChild(inp);
+          if (!existing) { const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.style.cssText = 'border:0;background:transparent;color:#ff7a8a;font-size:1rem;cursor:pointer;padding:0 .4rem'; x.onclick = () => { if (box.children.length > 1) d.remove(); else inp.value = ''; }; d.appendChild(x); }
+          box.appendChild(d); return inp;
+        };
+        addRow(existing?.item || '');
+        const ab = document.getElementById('pm-addtopic'); if (ab) ab.onclick = () => addRow('').focus();
+      },
       preConfirm: () => {
         const machineId = document.getElementById('pm-machine').value;
-        const item = document.getElementById('pm-item').value.trim();
-        if (!machineId || !item) { window.Swal.showValidationMessage('เลือกเครื่องจักรและกรอกรายการตรวจเช็ค'); return false; }
+        const items = [...document.querySelectorAll('.pm-item')].map(e => e.value.trim()).filter(Boolean);
+        const item = items[0] || '';
+        if (!machineId || !item) { window.Swal.showValidationMessage('เลือกไลน์ เครื่องจักร และกรอกหัวข้อ PM อย่างน้อย 1 หัวข้อ'); return false; }
         const machineName = db.machines.find(m => m.id === machineId)?.name || '';
         const frequency = document.getElementById('pm-freq').value;
         const lastDate = document.getElementById('pm-last').value;
@@ -112,7 +136,7 @@ function PagePM({ db, setDb, nav }) {
           nextDate = d.toISOString().slice(0, 10);
         }
         return {
-          machineId, machineName, item, frequency,
+          machineId, machineName, item, items, frequency,
           lastDate, nextDate,
           assignee: document.getElementById('pm-assignee').value,
         };
@@ -121,11 +145,11 @@ function PagePM({ db, setDb, nav }) {
     if (!r.isConfirmed) return;
     setDb(prev => {
       let pmPlans;
-      if (existing) pmPlans = prev.pmPlans.map(p => p.id === existing.id ? { ...p, ...r.value } : p);
-      else pmPlans = [...prev.pmPlans, { id: 'PM-' + Date.now().toString().slice(-6), status: 'รอตรวจสอบ', ...r.value }];
+      if (existing) { const { items: _it, ...rv } = r.value; pmPlans = prev.pmPlans.map(p => p.id === existing.id ? { ...p, ...rv } : p); }
+      else { const { items: its, ...rv } = r.value; pmPlans = [...prev.pmPlans, ...its.map((it, i) => ({ id: 'PM-' + (Date.now() + i).toString().slice(-6), status: 'รอตรวจสอบ', ...rv, item: it }))]; }
       return { ...prev, pmPlans };
     });
-    toast('success', existing ? 'บันทึกการแก้ไข' : 'เพิ่มรายการ PM เรียบร้อย');
+    toast('success', existing ? 'บันทึกการแก้ไข' : ('เพิ่มรายการ PM เรียบร้อย' + (r.value.items.length > 1 ? ' ' + r.value.items.length + ' หัวข้อ' : '')));
   };
 
   const recordPM = async (p) => {
