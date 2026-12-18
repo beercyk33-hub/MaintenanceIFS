@@ -222,7 +222,10 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     'ชุดไขควง', 'คีมล็อค', 'คีมตัดสายไฟ', 'คีมปากจิ้งจก', 'ชุดบล็อก No.10-24 mm.', 'ชุดดอกต๊าปเกลียว', 'ประแจปอนด์ 1/2"', 'คีมหนีบแหวนปากงอ 9"', 'คีมถ่างแหวน', 'บล็อกลม',
     'หน้ากากเชื่อม', 'หน้ากากเจีย', 'หลอดไฟ', 'คลิปบอร์ด',
   ];
-  const toolCount = (f) => Object.values(f.tools || {}).filter(t => t && t.on).length + ((f.toolsOther || '').trim() ? 1 : 0);
+  const toolCount = (f) => Object.values(f.tools || {}).filter(t => t && t.on).length + (f.toolsExtra || []).filter(x => x && (x.name || '').trim()).length;
+  const setExtra = (i, patch) => setClosing(c => c ? { ...c, form: { ...c.form, toolsExtra: (c.form.toolsExtra || []).map((x, j) => j === i ? { ...x, ...patch } : x) } } : c);
+  const addExtra = () => setClosing(c => c ? { ...c, form: { ...c.form, toolsExtra: [...(c.form.toolsExtra || []), { name: '', inQty: '1', outQty: '' }] } } : c);
+  const delExtra = (i) => setClosing(c => c ? { ...c, form: { ...c.form, toolsExtra: (c.form.toolsExtra || []).filter((_, j) => j !== i) } } : c);
   const setTool = (name, patch) => setClosing(c => c ? { ...c, form: { ...c.form, tools: { ...(c.form.tools || {}), [name]: { ...((c.form.tools || {})[name] || {}), ...patch } } } } : c);
 
   // ---- ปิดใบแจ้งซ่อม (หน้าตาเดียวกับบันทึกการซ่อม) ----
@@ -234,7 +237,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
         startDate: r.startedAt ? String(r.startedAt).slice(0, 10) : today(), endDate: today(),
         startTime: '', endTime: '', prevention: '',
         detail: r.techDetail || '', cause: '', solution: '', parts: '', cost: '',
-        technician: me || '', testResult: '', afterStatus: 'ใช้งานได้', photos: [], tools: {}, toolsOther: '',
+        technician: me || '', testResult: '', afterStatus: 'ใช้งานได้', photos: [], tools: {}, toolsExtra: [],
       },
     });
   }
@@ -256,7 +259,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     setDb(prev => ({
       ...prev,
       repairHistory: [record, ...(prev.repairHistory || [])],
-      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.startAcceptance({ ...x, toolsIn: { items: Object.entries(form.tools || {}).filter(e => e[1] && e[1].on).map(e => ({ name: e[0], inQty: e[1].inQty || '1', outQty: e[1].outQty || '' })), other: (form.toolsOther || '').trim() } }) : x),
+      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.startAcceptance({ ...x, toolsIn: { items: Object.entries(form.tools || {}).filter(e => e[1] && e[1].on).map(e => ({ name: e[0], inQty: e[1].inQty || '1', outQty: e[1].outQty || '' })), extra: (form.toolsExtra || []).filter(x => x && (x.name || '').trim()).map(x => ({ name: x.name.trim(), inQty: x.inQty || '1', outQty: x.outQty || '' })) } }) : x),
     }));
     if (form.photos && form.photos.length > 0) {
       window.Swal.fire({
@@ -512,8 +515,18 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
                 );
               })}
               <div style={{ marginTop: 8 }}>
-                <div style={{ fontSize: '0.8rem', opacity: .8, marginBottom: 4 }}>เครื่องมือ/อุปกรณ์อื่นๆ</div>
-                <input className="input" value={f.toolsOther || ''} onChange={e => setF('toolsOther', e.target.value)} placeholder="ระบุชื่อและจำนวน (ถ้ามี)" />
+                <div style={{ fontSize: '0.8rem', opacity: .8, marginBottom: 4 }}>เครื่องมือ/อุปกรณ์อื่นๆ (กด + เพื่อเพิ่ม)</div>
+                {(f.toolsExtra || []).map((x, i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
+                    <input className="input" style={{ flex: '1 1 160px' }} value={x.name || ''} onChange={e => setExtra(i, { name: e.target.value })} placeholder="ชื่อเครื่องมือ/อุปกรณ์" />
+                    <span style={{ fontSize: '0.78rem', opacity: .7 }}>เข้า</span>
+                    <input className="input" inputMode="numeric" style={{ width: 56, padding: '4px 8px' }} value={x.inQty || ''} onChange={e => setExtra(i, { inQty: e.target.value })} />
+                    <span style={{ fontSize: '0.78rem', opacity: .7 }}>ออก</span>
+                    <input className="input" inputMode="numeric" style={{ width: 56, padding: '4px 8px' }} value={x.outQty || ''} onChange={e => setExtra(i, { outQty: e.target.value })} />
+                    <button type="button" className="btn btn-ghost btn-sm" title="ลบ" onClick={() => delExtra(i)}>✕</button>
+                  </div>
+                ))}
+                <button type="button" className="btn btn-sm" onClick={addExtra}>+ เพิ่มเครื่องมือ</button>
               </div>
             </div>
             <div style={{ gridColumn: '1/-1' }}>
