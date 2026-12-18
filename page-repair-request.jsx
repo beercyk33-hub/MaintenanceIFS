@@ -44,7 +44,13 @@ function PageRepairRequest({ db, setDb, nav }) {
     for (const m of db.machines) if (m.area && !list.includes(m.area)) list.push(m.area);
     // ผู้แจ้งซ่อมเลือกได้เฉพาะพื้นที่ของแผนกตัวเอง
     const cu = window.__currentUser;
-    const scope = cu && cu.role === 'Reporter' ? (window.__reporterAreas || null) : null;
+    let scope = cu && cu.role === 'Reporter' ? (window.__reporterAreas || null) : null;
+    // Admin ที่ระบุแผนกไว้ (เช่น Eng, QA/QC) เลือกเครื่องจักรได้เฉพาะพื้นที่ของแผนกตัวเอง
+    if (cu && cu.role === 'Admin' && window.deptAreas) {
+      let dept = cu.department;
+      if (!dept) { const uu = (db.users || []).find(x => x && x.username === cu.username); dept = uu && uu.department; }
+      scope = window.deptAreas(dept) || null;
+    }
     if (!scope) return list;
     const f = list.filter(x => scope.includes(x));
     const used = f.filter(x => db.machines.some(m => m.area === x));
