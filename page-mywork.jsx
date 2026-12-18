@@ -43,6 +43,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
   const accept = st('รอรับงาน');
   const doing = st('กำลังดำเนินการ');
   const parts = st('รออะไหล่');
+  const waitAccept = st('รอตรวจรับงาน');
   const doneReqs = reqs.filter(r => r.status === 'ซ่อมเสร็จ').slice(-10).reverse();
 
   const pmStat = (p) => (typeof computeStatus === 'function' ? computeStatus(p) : 'ยังไม่ถึงกำหนด');
@@ -65,6 +66,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
     'รอรับงาน': ['อนุมัติแล้ว — กดรับงานเพื่อเริ่มซ่อม', '#ffd580'],
     'กำลังดำเนินการ': ['กำลังซ่อม — อัพเดทสถานะ / ปิดใบแจ้งซ่อมได้', '#6cb8ff'],
     'รออะไหล่': ['รออะไหล่ / ผู้รับเหมา', '#ff9e4b'],
+    'รอตรวจรับงาน': ['ซ่อมเสร็จแล้ว — รอผู้แจ้ง / QA / Safety ตรวจรับ', '#b48cff'],
     'ซ่อมเสร็จ': ['ซ่อมเสร็จแล้ว', '#34e3a5'],
   };
   const rowStyle = { width: '100%', textAlign: 'left', cursor: 'pointer', border: 'none', color: 'inherit', display: 'flex', alignItems: 'center', gap: 12 };
@@ -231,7 +233,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
               ? <Empty icon="check" title="ไม่มีงานค้าง" sub="งานใหม่ที่ได้รับมอบหมายจะเด้งแจ้งเตือนและขึ้นที่นี่" />
               : <div className="flex flex-col gap-2">{nowRepairs.map(repairRow)}{nowPm.map(pmRow)}</div>}
           </Card>
-          {waitAppr.length + parts.length > 0 && group('รอผู้อื่น (อนุมัติ / อะไหล่)', [...waitAppr, ...parts], repairRow, '')}
+          {waitAppr.length + parts.length + waitAccept.length > 0 && group('รอผู้อื่น (อนุมัติ / อะไหล่ / ตรวจรับงาน)', [...waitAppr, ...waitAccept, ...parts], repairRow, '')}
           {group('ซ่อมเสร็จล่าสุด', doneReqs.slice(0, 5), repairRow, 'ยังไม่มีงานที่เสร็จ')}
         </>
       )}
@@ -243,6 +245,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
           {group('อนุมัติแล้ว รอรับงาน', accept, repairRow, 'ไม่มีงานใหม่')}
           {group('กำลังดำเนินการ', doing, repairRow, 'ไม่มีงานที่กำลังซ่อม')}
           {group('รออะไหล่', parts, repairRow, 'ไม่มีงานรออะไหล่')}
+          {group('รอตรวจรับงาน', waitAccept, repairRow, 'ไม่มีงานรอตรวจรับ')}
           {group('ซ่อมเสร็จล่าสุด', doneReqs, repairRow, 'ยังไม่มีงานที่เสร็จ')}
         </>
       )}
