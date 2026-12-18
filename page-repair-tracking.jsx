@@ -38,16 +38,19 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   const STATUS_KEYS = STATUSES.map(s => s.key);
   // ไม่มีสถานะ "รอมอบหมาย" แล้ว — ใบเก่าที่ค้างสถานะนี้นับเป็น "รอช่างประเมินหน้างาน"
   const normSt = (st) => (st === 'รอมอบหมาย' ? 'รอประเมิน' : st);
+  // ตรวจรับงานแล้ว (ในส่วนของฉัน) → งานหายจากรายการรอตรวจรับงานของคนนั้น
+  const doneByMe = (r) => !!currentUser && r.status === 'รอตรวจรับงาน' && ['Admin', 'QA', 'Safety', 'Reporter'].includes(currentUser.role) && !!window.acceptSlots && window.acceptSlots(currentUser, r).length === 0;
 
   // Counts per status (incl. legacy records with unknown status falling back to "รอรับงาน")
   const counts = React.useMemo(() => {
     const c = Object.fromEntries(STATUS_KEYS.map(s => [s, 0]));
     for (const r of db.repairRequests) {
+      if (doneByMe(r)) continue;
       const k = STATUS_KEYS.includes(normSt(r.status)) ? normSt(r.status) : 'รอรับงาน';
       c[k]++;
     }
     return c;
-  }, [db.repairRequests]);
+  }, [db.repairRequests, currentUser]);
 
   // === Approval submit handler (shared by detail/list views) ===
   const onApprovalSubmit = (roleKey, slot) => {
@@ -142,7 +145,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   if (selectedStatus) {
     const def = STATUSES.find(s => s.key === selectedStatus) || STATUSES[0];
     const list = (() => {
-      let l = db.repairRequests.filter(r => (STATUS_KEYS.includes(normSt(r.status)) ? normSt(r.status) : 'รอรับงาน') === selectedStatus);
+      let l = db.repairRequests.filter(r => !doneByMe(r)).filter(r => (STATUS_KEYS.includes(normSt(r.status)) ? normSt(r.status) : 'รอรับงาน') === selectedStatus);
       if (q.trim()) {
         const k = q.trim().toLowerCase();
         l = l.filter(r =>
