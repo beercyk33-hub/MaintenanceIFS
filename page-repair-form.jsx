@@ -383,14 +383,6 @@ function RepairFormSheet({ request, history, onClose }) {
                 {r.note ? <span style={{ marginLeft: 8 }}>· {r.note}</span> : null}
               </div>
 
-              {/* รูปแนบ (ก่อน / หลังซ่อม) */}
-              <Row style={{ padding: '5px 8px' }}>
-                <div style={{ display: 'flex', gap: 14 }}>
-                  <PhotoStrip title="รูปแนบแจ้งซ่อม (ก่อนซ่อม)" photos={reqPhotos} />
-                  {closed && <PhotoStrip title="รูปแนบแก้ไข (หลังซ่อม)" photos={closePhotos} />}
-                </div>
-              </Row>
-
               {showAcc && (
                 <>
                 {/* การตรวจรับงาน */}
