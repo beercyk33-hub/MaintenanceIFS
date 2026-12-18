@@ -478,11 +478,6 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
             </Field>
 
             <div style={{ gridColumn: '1/-1' }}>
-              <Field label="รายละเอียดการซ่อม">
-                <textarea className="textarea" value={f.detail} onChange={e => setF('detail', e.target.value)} />
-              </Field>
-            </div>
-            <div style={{ gridColumn: '1/-1' }}>
               <Field label="สาเหตุของปัญหา">
                 <textarea className="textarea" value={f.cause} onChange={e => setF('cause', e.target.value)} />
               </Field>
