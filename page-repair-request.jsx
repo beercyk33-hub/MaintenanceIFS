@@ -101,11 +101,14 @@ function PageRepairRequest({ db, setDb, nav }) {
     // ไม่มีช่างรับผิดชอบพื้นที่นั้น → คงสถานะ "รอมอบหมาย" ให้แอดมิน Eng มอบหมายเอง
     try {
       const areaOf = (t) => Array.isArray(t.areas) ? t.areas : String(t.areas || '').split(',').map(x => x.trim());
-      const techs = ((window.DB && window.DB.load().technicians) || db.technicians || []).filter(t => t && t.name && areaOf(t).includes(record.area));
-      if (techs.length) {
+      const norm = (x) => String(x || '').trim().toUpperCase().replace(/^SAF$/, 'SHE');
+      const techs = ((window.DB && window.DB.load().technicians) || db.technicians || []).filter(t => t && t.name && areaOf(t).some(a => norm(a) === norm(record.area)));
+      // ใช้ช่างที่มีบัญชีผู้ใช้ก่อน (ชื่อพื้นที่ Saf = SHE, ไม่สนตัวพิมพ์เล็กใหญ่)
+      const pool = techs.filter(t => t.username).length ? techs.filter(t => t.username) : techs;
+      if (pool.length) {
         const all = (window.DB && window.DB.load().repairRequests) || db.repairRequests || [];
         const open = (n) => all.filter(r => r && r.assignee === n && r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก').length;
-        const pick = techs.slice().sort((a, b) => open(a.name) - open(b.name))[0];
+        const pick = pool.slice().sort((a, b) => open(a.name) - open(b.name))[0];
         record = { ...record, assignee: pick.name, assignedAt: new Date().toISOString(), status: 'รอประเมิน' };
       }
     } catch (err) { /* ถ้าหาช่างไม่ได้ ใช้ค่าเดิม (รอมอบหมาย) */ }
