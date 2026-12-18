@@ -183,7 +183,7 @@ function RepairFormSheet({ request, history, onClose }) {
   const tBox = (on) => <span style={{ display: 'inline-block', width: 13, height: 13, border: '1.5px solid #222', textAlign: 'center', lineHeight: '11px', fontSize: 11, fontWeight: 800 }}>{on ? '✓' : ''}</span>;
   const tCell = (extra) => ({ border: tb, padding: '2px 5px', fontSize: 10.5, height: 21, ...(extra || {}) });
   const tHead = (extra) => ({ border: tb, padding: '3px 5px', fontSize: 11.5, fontWeight: 800, textAlign: 'center', ...(extra || {}) });
-  const showTools = !!tin || closed || r.status === 'รอตรวจรับงาน';
+  const showTools = tin ? !tin.none : (closed || r.status === 'รอตรวจรับงาน');
   const toolRows = (names) => names.map(nm => {
     const it = tFind(nm);
     return (
