@@ -253,15 +253,15 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
           ใบแจ้งซ่อมจากแต่ละแผนกเข้ามาที่นี่ → มอบหมายช่างตามพื้นที่ → ช่างตรวจเช็คและประเมินแนวทางซ่อม → QA/Safety ประเมินความเสี่ยงและอนุมัติ → ช่างซ่อมและบันทึกการซ่อม
         </div>
         <div className="flex gap-2 flex-wrap">
-          <span className="tag">รอมอบหมาย {active.filter(r => !r.assignee).length}</span>
+          <span className="tag">ยังไม่มีช่าง {active.filter(r => !r.assignee).length}</span>
           <span className="tag">มอบหมายแล้ว {active.filter(r => r.assignee).length}</span>
           {techs.map(n => <span key={n} className="tag" style={{ opacity: load[n] ? 1 : 0.6 }}>{n}: {load[n] || 0} งาน</span>)}
         </div>
       </Card>
 
-      <Card title={'รอมอบหมาย (' + unassigned.length + ')'}>
+      <Card title={'พื้นที่ที่ยังไม่มีช่างรับผิดชอบ — ต้องมอบหมายเอง (' + unassigned.length + ')'}>
         {unassigned.length === 0
-          ? <Empty icon="check" title="ไม่มีงานรอมอบหมาย" sub="ใบแจ้งซ่อมใหม่จากแต่ละแผนกจะขึ้นที่นี่" />
+          ? <Empty icon="check" title="ไม่มีงานที่ต้องมอบหมายเอง" sub="ใบแจ้งซ่อมใหม่จากแต่ละแผนกจะขึ้นที่นี่" />
           : <div className="flex flex-col gap-3">{unassigned.map(r => renderRow(r, ''))}</div>}
       </Card>
 
