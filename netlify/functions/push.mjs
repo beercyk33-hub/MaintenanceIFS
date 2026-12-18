@@ -103,7 +103,7 @@ export function buildMessage(ev, row) {
   const what = [row.machineId, row.machineName].filter(Boolean).join(' ');
   const sym = row.symptom ? ' · ' + String(row.symptom).slice(0, 60) : '';
   switch (ev.kind) {
-    case 'new':    return { title: 'ใบแจ้งซ่อมใหม่ ' + id, body: what + sym + (row.urgency ? ' (' + row.urgency + ')' : '') + ' · รอแอดมินมอบหมายช่าง' };
+    case 'new':    return { title: 'ใบแจ้งซ่อมใหม่ ' + id, body: what + sym + (row.urgency ? ' (' + row.urgency + ')' : '') + (row.assignee ? ' · รอช่าง ' + row.assignee + ' ประเมินหน้างาน' : ' · รอแอดมินมอบหมายช่าง') };
     case 'status':
       if (ev.st === 'รออนุมัติ') return { title: id + ' รอ QA ประเมินความเสี่ยง', body: what + (row.assignee ? ' · ช่าง ' + row.assignee + ' ประเมินแล้ว' : '') + ' · รอประเมินความเสี่ยงและอนุมัติ' };
       return { title: id + ' เปลี่ยนสถานะ', body: (what ? what + ' → ' : '') + (row.status || '') };
@@ -193,7 +193,7 @@ export default async (req) => {
     // เหตุการณ์ "มอบหมาย" / "Safety อนุมัติ" แจ้งไปแล้ว ไม่แจ้งสถานะซ้ำ
     if (ev.kind === 'status' && (ev.st === 'รอประเมิน' || (ev.st === 'รอรับงาน' && safetyDone.has(String(ev.id))))) continue;
     const m = buildMessage(ev, row);
-    if (m) msgs.push({ ...m, reqId: String(row.id), kind: ev.kind, area: String(row.area || ''), aud: audienceOf(ev, row) });
+    if (m) msgs.push({ ...m, reqId: String(row.id), kind: ev.kind, area: String(row.area || ''), assignee: String(row.assignee || ''), aud: audienceOf(ev, row) });
   }
   const targets = subRows.filter(s => s.endpoint && s.p256dh && s.auth && String(s.id) !== actorSub).slice(0, 300);
   if (!msgs.length || !targets.length) return json({ ok: true, sent: 0, events: msgs.length, subs: targets.length });
@@ -209,7 +209,7 @@ export default async (req) => {
       return { name: String(o.name || ''), areas: (Array.isArray(a) ? a : []).map(x => String(x).trim()).filter(Boolean) };
     });
     for (const m of msgs) {
-      if (m.kind === 'new') m.aud = { roles: ['Admin'], names: techs.filter(t => t.name && t.areas.includes(m.area)).map(t => t.name), areas: [m.area] };
+      if (m.kind === 'new') m.aud = { roles: ['Admin'], names: m.assignee ? [m.assignee] : techs.filter(t => t.name && t.areas.includes(m.area)).map(t => t.name), areas: [m.area] };
     }
   }
   // ชื่อผู้ใช้ → ชื่อจริง (ไว้จับคู่กับช่างผู้รับผิดชอบ)
