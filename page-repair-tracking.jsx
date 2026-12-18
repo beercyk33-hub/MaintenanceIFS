@@ -86,9 +86,20 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     if (!slots.length) { toast('warning', 'คุณไม่มีสิทธิ์ตรวจรับงานนี้ หรือตรวจรับไปแล้ว'); return; }
     const esc = (t) => String(t == null ? '' : t).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
     const pick = () => ({ slot: (document.getElementById('acc-slot') || {}).value || slots[0].key, note: ((document.getElementById('acc-note') || {}).value || '').trim() });
+    const arr = (x) => Array.isArray(x) ? x.join(', ') : x;
+    const dt = (x) => { if (!x) return ''; const d = new Date(x); return isNaN(d) ? String(x) : d.toLocaleString('th-TH'); };
+    const rows = [
+      ['เครื่องจักร', [r.machineId, r.machineName].filter(Boolean).join(' ')],
+      ['พื้นที่', r.area], ['ผู้แจ้ง', r.reporter], ['วันที่แจ้ง', dt(r.createdAt || r.date || r.reportedAt)],
+      ['อาการ', r.symptom], ['ความเร่งด่วน', r.urgency], ['ช่างผู้รับผิดชอบ', r.assignee],
+      ['สาเหตุ', r.cause || r.rootCause], ['แนวทางซ่อม', arr(r.techMethods) || r.repairPlan],
+      ['ช่างภายนอก', r.contractor], ['รายละเอียดการซ่อม', r.repairNote || r.closeNote || r.workDone || r.note],
+      ['ปิดงานเมื่อ', dt(r.repairedAt)],
+    ].filter(x => x[1]);
+    const detailHtml = '<table style="width:100%;font-size:0.85rem;text-align:left;border-collapse:collapse;margin-bottom:8px">' + rows.map(x => '<tr><td style="padding:3px 8px 3px 0;opacity:.65;white-space:nowrap;vertical-align:top">' + x[0] + '</td><td style="padding:3px 0">' + esc(x[1]) + '</td></tr>').join('') + '</table>';
     const res = await window.Swal.fire({
-      title: 'ตรวจรับงาน ' + r.id,
-      html: '<div style="text-align:left;font-size:0.9rem">' + esc(r.machineId + ' ' + (r.machineName || '')) + ' — ช่างซ่อมเสร็จแล้ว กรุณาตรวจรับงาน' +
+      title: 'ตรวจรับงาน ' + r.id, width: 640,
+      html: '<div style="text-align:left;font-size:0.9rem">' + detailHtml + '<b>ช่างซ่อมเสร็จแล้ว กรุณาตรวจรับงาน</b>' +
         (slots.length > 1 ? '<div style="margin-top:8px">ตรวจรับในนาม</div><select id="acc-slot" class="swal2-select" style="margin:4px 0;width:100%">' + slots.map(x => '<option value="' + x.key + '">' + x.label + '</option>').join('') + '</select>' : '') +
         '</div><textarea id="acc-note" class="swal2-textarea" placeholder="หมายเหตุ (ถ้าไม่ผ่านต้องระบุเหตุผล)"></textarea>',
       showDenyButton: true, showCancelButton: true,
