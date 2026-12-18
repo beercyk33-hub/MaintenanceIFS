@@ -106,6 +106,7 @@ export function buildMessage(ev, row) {
     case 'new':    return { title: 'ใบแจ้งซ่อมใหม่ ' + id, body: what + sym + (row.urgency ? ' (' + row.urgency + ')' : '') + (row.assignee ? ' · รอช่าง ' + row.assignee + ' ประเมินหน้างาน' : ' · รอแอดมินมอบหมายช่าง') };
     case 'status':
       if (ev.st === 'รออนุมัติ') return { title: id + ' รอ QA ประเมินความเสี่ยง', body: what + (row.assignee ? ' · ช่าง ' + row.assignee + ' ประเมินแล้ว' : '') + ' · รอประเมินความเสี่ยงและอนุมัติ' };
+      if (ev.st === 'รอตรวจรับงาน') return { title: id + ' ซ่อมเสร็จ รอตรวจรับงาน', body: what + ' · ช่างซ่อมเสร็จแล้ว รอผู้แจ้งซ่อม / QA / Safety ตรวจรับงาน' };
       return { title: id + ' เปลี่ยนสถานะ', body: (what ? what + ' → ' : '') + (row.status || '') };
     case 'assign': return { title: id + ' มอบหมายงานให้ ' + (row.assignee || '-'), body: what + ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม' };
     case 'approve': return { title: id + ' · ' + APPR[ev.k] + ' อนุมัติแล้ว', body: what + (NEXT[ev.k] ? ' · ส่งต่อให้ ' + NEXT[ev.k] + ' ประเมิน/อนุมัติ' : ' · อนุมัติครบแล้ว ช่างเข้าซ่อมและบันทึกการซ่อมได้') };
@@ -143,6 +144,7 @@ export function audienceOf(ev, row) {
     case 'assign': return { roles: ['Admin'], names: [a], areas: ar };
     case 'status':
       if (ev.st === 'รออนุมัติ') return { roles: ['Admin', 'QA'] };
+      if (ev.st === 'รอตรวจรับงาน') return { roles: ['Admin', 'QA', 'Safety'], names: [a], areas: ar };
       if (ev.st === 'ถูกปฏิเสธ' || ev.st === 'รอรับงาน') return { roles: ['Admin'], names: [a], areas: ar };
       return { roles: ['Admin'], areas: ar };
     case 'approve': return ev.k === 'qaRisk' ? { roles: ['Admin', 'Safety'] } : { roles: ['Admin'], names: [a] };
