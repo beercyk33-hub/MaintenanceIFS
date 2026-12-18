@@ -374,10 +374,8 @@ function MHLedgerRows(db, machineId) {
   const reqs = db.repairRequests || [];
   (db.repairHistory || []).filter(h => h.machineId === machineId).forEach(h => {
     const r = reqs.find(x => x.id === h.requestId) || {};
-    const parts = [];
-    if (r.symptom) parts.push('อาการ: ' + r.symptom);
-    if (h.cause) parts.push('สาเหตุ: ' + h.cause);
-    out.push({ date: h.endDate || h.startDate || r.date || '', kind: 'repair', who: h.technician || r.assignee || '', desc: parts.join(' / '), parts: h.parts || '', ok: !h.afterStatus || h.afterStatus === 'ใช้งานได้', note: r.id || '' });
+    const sol = String(h.solution || '').replace(/\s*\n+\s*/g, ' ').trim();
+    out.push({ date: h.endDate || h.startDate || r.date || '', kind: 'repair', who: h.technician || r.assignee || '', desc: r.symptom || '', parts: sol || h.parts || '', ok: !h.afterStatus || h.afterStatus === 'ใช้งานได้', note: r.id || '' });
   });
   (db.pmRecords || []).filter(p => p.machineId === machineId).forEach(p => {
     out.push({ date: p.doneDate || '', kind: 'pm', who: p.doneBy || '', desc: 'PM: ' + (p.item || ''), parts: '', ok: true, note: p.note || '' });
