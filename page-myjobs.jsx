@@ -237,14 +237,14 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     if (!form.solution.trim() || !form.technician.trim()) {
       toast('warning', 'กรุณากรอกวิธีแก้ไข และผู้ดำเนินการ'); return;
     }
-    const ok = await confirmDialog('ยืนยันปิดใบแจ้งซ่อม?', r.id + ' · ' + r.machineId + ' — ตรวจสอบข้อมูลทั้งหมดแล้ว และเปลี่ยนสถานะเป็น "ซ่อมเสร็จ"', 'ยืนยันปิดใบแจ้งซ่อม');
+    const ok = await confirmDialog('ยืนยันปิดใบแจ้งซ่อม?', r.id + ' · ' + r.machineId + ' — ตรวจสอบข้อมูลทั้งหมดแล้ว และเปลี่ยนสถานะเป็น "รอตรวจรับงาน" (ผู้แจ้งซ่อม / QA / Safety ตรวจรับต่อ)', 'ยืนยันปิดใบแจ้งซ่อม');
     if (!ok) return;
     setSaving(true);
     let record = { ...form, machineId: r.machineId || '', machineName: r.machineName || '' };
     setDb(prev => ({
       ...prev,
       repairHistory: [record, ...(prev.repairHistory || [])],
-      repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, status: 'ซ่อมเสร็จ', closedAt: new Date().toISOString() } : x),
+      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.startAcceptance(x) : x),
     }));
     if (form.photos && form.photos.length > 0) {
       window.Swal.fire({
@@ -325,6 +325,12 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
               <input type="date" className="input" style={{ maxWidth: 220, marginTop: 4 }}
                      value={d.eta} onChange={e => setD(r, 'eta', e.target.value)} />
             </div>
+          </div>
+        )}
+        {r.acceptReject && (r.status === 'กำลังดำเนินการ' || r.status === 'รออะไหล่') && (
+          <div className="rounded-xl px-3 py-2" style={{ background: 'rgba(255,90,122,0.12)', border: '1px solid rgba(255,90,122,0.4)', fontSize: '0.84rem' }}>
+            <div className="font-bold">ตรวจรับไม่ผ่าน — กรุณาแก้ไขแล้วปิดงานใหม่</div>
+            <div>{r.acceptReject.by}{r.acceptReject.name ? ' (' + r.acceptReject.name + ')' : ''}: {r.acceptReject.note || '-'}</div>
           </div>
         )}
         {waitingAppr && (
@@ -434,6 +440,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
             <span className="tag">รอรับงาน {open('รอรับงาน').length}</span>
             <span className="tag">กำลังดำเนินการ {open('กำลังดำเนินการ').length}</span>
             <span className="tag">รออะไหล่ {open('รออะไหล่').length}</span>
+            <span className="tag">รอตรวจรับ {open('รอตรวจรับงาน').length}</span>
           </div>
         )}
       </Card>
@@ -443,6 +450,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
       {me && section('อนุมัติแล้ว รอรับงาน', open('รอรับงาน'), 'ไม่มีงานใหม่')}
       {me && section('กำลังดำเนินการ', open('กำลังดำเนินการ'), 'ไม่มีงานที่กำลังทำ')}
       {me && section('รออะไหล่', open('รออะไหล่'), 'ไม่มีงานรออะไหล่')}
+      {me && section('ซ่อมเสร็จแล้ว — รอตรวจรับงาน (ผู้แจ้งซ่อม / QA / Safety)', open('รอตรวจรับงาน'), 'ไม่มีงานรอตรวจรับ')}
       {me && section('ซ่อมเสร็จล่าสุด', done, 'ยังไม่มีงานที่เสร็จ')}
 
       <Modal open={!!closing} onClose={() => { if (!saving) setClosing(null); }} title={cr ? 'ปิดใบแจ้งซ่อม ' + cr.id : ''}>
