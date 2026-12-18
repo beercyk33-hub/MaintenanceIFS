@@ -123,6 +123,13 @@ function mergeCloudUsers(local, rows) {
     if (r.passwordHash) { next.passwordHash = r.passwordHash; delete next.password; }
     map.set(username, next);
   }
+  // บัญชีที่เคยซิงก์แล้วแต่ไม่มีในชีตอีกต่อไป (เช่น ถูกเปลี่ยน Username) → เอาออกจากเครื่องนี้
+  if ((rows || []).length > 0) {
+    const inRows = new Set((rows || []).map(r => String(r.username || '').trim().toLowerCase()));
+    for (const [k, u] of Array.from(map.entries())) {
+      if (u && u.synced === true && !BUILTIN_USERNAMES.includes(k) && !inRows.has(k)) map.delete(k);
+    }
+  }
   return Array.from(map.values());
 }
 
@@ -400,7 +407,35 @@ async function cloudSetPassword(user, hash) {
   return !!rows && rows.length > 0 && rows.every(x => x.passwordHash === hash);
 }
 
+// เปลี่ยน Username: เพิ่มแถวใหม่ก่อน แล้วค่อยลบแถวเก่า (ไม่ให้บัญชีหายระหว่างทาง ถ้าลบเก่าไม่ได้จะถอนแถวใหม่กลับ)
+async function cloudRenameUser(user, oldKey, newKey, hash) {
+  if (!window.Api) return false;
+  const nu = { ...user, username: newKey, passwordHash: hash };
+  const rowsOf = async (k) => {
+    const r = await window.Api.list('Users');
+    const d = r && r.ok ? (r.data || r.rows) : null;
+    if (!Array.isArray(d)) return null;
+    return d.filter(x => String(x.username || '').trim().toLowerCase() === k);
+  };
+  const a = await window.Api.append('Users', userToRow(nu));
+  if (!(a && a.ok)) return false;
+  const ins = await rowsOf(newKey);
+  if (!ins || ins.length < 1) return false;
+  let old = await rowsOf(oldKey);
+  for (let i = 0; i < 6 && old && old.length; i++) {
+    await window.Api.remove('Users', old[0].username, 'username');
+    old = await rowsOf(oldKey);
+  }
+  if (!old || old.length) {
+    for (let i = 0; i < 3; i++) await window.Api.remove('Users', newKey, 'username');
+    return false;
+  }
+  return true;
+}
+
 const PageSettings = ({ db, setDb, currentUser, requestLogin }) => {
+  const [f2, setF2] = React.useState({ name: '', cur: '' });
+  const [msg2, setMsg2] = React.useState(null);
   const [f, setF] = React.useState({ cur: '', next: '', confirm: '' });
   const [msg, setMsg] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
@@ -438,6 +473,41 @@ const PageSettings = ({ db, setDb, currentUser, requestLogin }) => {
       setMsg({ ok: false, text: 'เกิดข้อผิดพลาด: ' + (e && e.message ? e.message : e) });
     } finally { setBusy(false); }
   };
+  const submitName = async () => {
+    if (busy) return;
+    const nu = f2.name.trim().toLowerCase();
+    const bad = (text) => setMsg2({ ok: false, text });
+    if (BUILTIN_USERNAMES.includes(uname)) { bad('บัญชีระบบ (' + uname + ') ไม่สามารถเปลี่ยน Username ได้'); return; }
+    if (!/^[a-z0-9_.]{4,20}$/.test(nu)) { bad('Username ต้องเป็นตัวอักษรอังกฤษ ตัวเลข _ หรือ . ยาว 4–20 ตัว'); return; }
+    if (nu === uname) { bad('Username ใหม่ซ้ำกับของเดิม'); return; }
+    if (BUILTIN_USERNAMES.includes(nu) || (db.users || []).some(x => x && String(x.username).toLowerCase() === nu)) { bad('Username นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น'); return; }
+    if (!f2.cur) { bad('กรอกรหัสผ่านปัจจุบันเพื่อยืนยัน'); return; }
+    setBusy(true);
+    try {
+      if (!(await verifyPassword(me, f2.cur))) { bad('รหัสผ่านปัจจุบันไม่ถูกต้อง'); return; }
+      const lr = await window.Api.list('Users');
+      const rowsAll = lr && lr.ok ? (lr.data || lr.rows) : null;
+      if (!Array.isArray(rowsAll)) { bad('ตรวจสอบ Username กับระบบกลางไม่ได้ กรุณาลองอีกครั้ง'); return; }
+      if (rowsAll.some(x => String(x.username || '').trim().toLowerCase() === nu)) { bad('Username นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น'); return; }
+      const hash = await hashPassword(nu, f2.cur);   // รหัสผ่านผูกกับ Username จึงต้องเข้ารหัสใหม่
+      const ok = await cloudRenameUser(me, uname, nu, hash);
+      if (!ok) { bad('บันทึกขึ้นระบบกลางไม่สำเร็จ จึงยังไม่ได้เปลี่ยน Username กรุณาลองอีกครั้ง'); return; }
+      setDb(prev => ({
+        ...prev,
+        users: (prev.users || []).map(x => {
+          if (!x || String(x.username).toLowerCase() !== uname) return x;
+          const n = { ...x, username: nu, passwordHash: hash, synced: true }; delete n.password; return n;
+        }),
+        technicians: (prev.technicians || []).map(t => (t && String(t.username || '').toLowerCase() === uname) ? { ...t, username: nu } : t),
+      }));
+      try { window.saveCurrentUser && window.saveCurrentUser({ ...currentUser, username: nu }); } catch (e) {}
+      setF2({ name: '', cur: '' });
+      setMsg2({ ok: true, text: 'เปลี่ยน Username เป็น ' + nu + ' เรียบร้อย กำลังโหลดหน้าใหม่... ครั้งต่อไปให้เข้าสู่ระบบด้วย Username ใหม่' });
+      setTimeout(async () => { try { if (window.Cloud && window.Cloud.flush) await window.Cloud.flush(); } catch (e) {} location.reload(); }, 1500);
+    } catch (e) {
+      bad('เกิดข้อผิดพลาด: ' + (e && e.message ? e.message : e));
+    } finally { setBusy(false); }
+  };
   const row = (k, v) => (
     <div style={{ display: 'flex', gap: 12, padding: '.35rem 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
       <div style={{ width: 110, color: 'var(--ink-faint)', fontSize: '.82rem' }}>{k}</div>
@@ -454,6 +524,21 @@ const PageSettings = ({ db, setDb, currentUser, requestLogin }) => {
         {row('สิทธิ์', me.role)}
       </Card>
       <Card>
+        <div className="h2" style={{ marginBottom: 10, fontWeight: 700 }}>เปลี่ยน Username</div>
+        {BUILTIN_USERNAMES.includes(uname) ? (
+          <div style={{ color: 'var(--ink-dim)', fontSize: '.9rem' }}>บัญชีระบบ ({uname}) ไม่สามารถเปลี่ยน Username ได้</div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <div><label className="label">Username ใหม่ (a-z 0-9 _ . ยาว 4–20 ตัว)</label>
+              <input className="input" value={f2.name} onChange={(e) => { setF2({ ...f2, name: e.target.value }); setMsg2(null); }} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={uname} /></div>
+            <div><label className="label">รหัสผ่านปัจจุบัน (เพื่อยืนยัน)</label>
+              <PwdInput value={f2.cur} onChange={(e) => { setF2({ ...f2, cur: e.target.value }); setMsg2(null); }} autoComplete="current-password" /></div>
+            {msg2 && <div style={{ color: msg2.ok ? '#34e3a5' : '#ff7a8a', fontSize: '.9rem' }}>{msg2.text}</div>}
+            <div><button className="btn btn-primary" onClick={submitName} disabled={busy}>{busy ? 'กำลังบันทึก...' : 'เปลี่ยน Username'}</button></div>
+          </div>
+        )}
+      </Card>
+      <Card>
         <div className="h2" style={{ marginBottom: 10, fontWeight: 700 }}>เปลี่ยนรหัสผ่าน</div>
         <div className="flex flex-col gap-3">
           <div><label className="label">รหัสผ่านปัจจุบัน</label><PwdInput value={f.cur} onChange={set('cur')} autoComplete="current-password" /></div>
@@ -468,3 +553,4 @@ const PageSettings = ({ db, setDb, currentUser, requestLogin }) => {
 };
 window.PageSettings = PageSettings;
 window.cloudSetPassword = cloudSetPassword;
+window.cloudRenameUser = cloudRenameUser;
