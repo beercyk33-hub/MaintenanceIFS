@@ -97,6 +97,18 @@ function PageRepairRequest({ db, setDb, nav }) {
     setSaving(true);
     // 1) Save locally first so the UI is never blocked
     let record = { ...form, targetType: target, machineId: code, machineName: (form.machineName || '').trim() };
+    // มอบหมายอัตโนมัติ: พื้นที่นี้มีช่างรับผิดชอบ → ส่งให้ช่างทันที (เลือกคนที่มีงานค้างน้อยที่สุด) สถานะ "รอช่างประเมินหน้างาน"
+    // ไม่มีช่างรับผิดชอบพื้นที่นั้น → คงสถานะ "รอมอบหมาย" ให้แอดมิน Eng มอบหมายเอง
+    try {
+      const areaOf = (t) => Array.isArray(t.areas) ? t.areas : String(t.areas || '').split(',').map(x => x.trim());
+      const techs = ((window.DB && window.DB.load().technicians) || db.technicians || []).filter(t => t && t.name && areaOf(t).includes(record.area));
+      if (techs.length) {
+        const all = (window.DB && window.DB.load().repairRequests) || db.repairRequests || [];
+        const open = (n) => all.filter(r => r && r.assignee === n && r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก').length;
+        const pick = techs.slice().sort((a, b) => open(a.name) - open(b.name))[0];
+        record = { ...record, assignee: pick.name, assignedAt: new Date().toISOString(), status: 'รอประเมิน' };
+      }
+    } catch (err) { /* ถ้าหาช่างไม่ได้ ใช้ค่าเดิม (รอมอบหมาย) */ }
     setDb(prev => ({ ...prev, repairRequests: [record, ...prev.repairRequests] }));
 
     // 2) Try cloud upload (photos to Drive -> URLs, then append row)
