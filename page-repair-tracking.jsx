@@ -25,7 +25,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
 
   // Status definitions with colour theme + icon.
   const STATUSES = [
-    { key: 'รอมอบหมาย',       icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'แจ้งซ่อมแล้ว รอแอดมิน Eng มอบหมายช่าง' },
+    { key: 'รอมอบหมาย',       icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'แจ้งซ่อมแล้ว (พื้นที่ที่ยังไม่มีช่างรับผิดชอบ) รอแอดมิน Eng มอบหมายช่าง' },
     { key: 'รอประเมิน',       icon: 'user',     accent: '#8ad6ff', tint: 'rgba(138,214,255,0.14)', border: 'rgba(138,214,255,0.34)', desc: 'มอบหมายช่างแล้ว รอช่างตรวจเช็คและประเมินแนวทางซ่อม' },
     { key: 'รออนุมัติ',       icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'ช่างประเมินแล้ว รอ QA/Safety ประเมินความเสี่ยงและอนุมัติ' },
     { key: 'ถูกปฏิเสธ',       icon: 'close',    accent: '#ff5a7a', tint: 'rgba(255,90,122,0.14)',  border: 'rgba(255,90,122,0.34)',  desc: 'ปฏิเสธจากผู้อนุมัติคนใดคนหนึ่ง' },
@@ -118,7 +118,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                 <Icon name={def.icon} size={18} />
               </div>
               <div className="min-w-0">
-                <div className="h3 truncate">งานสถานะ "{def.key}"</div>
+                <div className="h3 truncate">งานสถานะ "{window.statusLabel(def.key)}"</div>
                 <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>{list.length} รายการ</div>
               </div>
             </div>
@@ -295,7 +295,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                   </div>
                   <div style={{ fontSize: '2rem', fontWeight: 800, color: s.accent, lineHeight: 1 }}>{n}</div>
                 </div>
-                <div style={{ fontWeight: 700, fontSize: '0.98rem', marginTop: 10 }}>{s.key}</div>
+                <div style={{ fontWeight: 700, fontSize: '0.98rem', marginTop: 10 }}>{window.statusLabel(s.key)}</div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--ink-dim)', marginTop: 4, lineHeight: 1.4 }}>{s.desc}</div>
                 <div className="flex items-center gap-1 mt-3" style={{ fontSize: '0.74rem', color: s.accent, fontWeight: 600 }}>
                   ดูรายการ <Icon name="arrow-right" size={12} />
