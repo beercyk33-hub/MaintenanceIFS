@@ -238,15 +238,15 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                                 <Icon name="check" size={13} />
                               </button>
                             )}
-                            {window.acceptSlots && window.acceptSlots(currentUser, r).length > 0 && (
+                            {false && window.acceptSlots && window.acceptSlots(currentUser, r).length > 0 && (
                               <button className="btn btn-sm" title="ตรวจรับงาน (เปิดรายละเอียด)" onClick={() => setDetail(r)} style={{ background: '#b48cff', color: '#fff', border: 'none' }}>
                                 <Icon name="check" size={13} />
                               </button>
                             )}
-                            {!ro2 && (<button className="btn btn-ghost btn-sm" title="แก้ไขสถานะ" onClick={() => updateStatus(r)}>
+                            {!ro2 && r.status !== 'รอตรวจรับงาน' && (<button className="btn btn-ghost btn-sm" title="แก้ไขสถานะ" onClick={() => updateStatus(r)}>
                               <Icon name="edit" size={13} />
                             </button>)}
-                            {r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก' && r.status !== 'ถูกปฏิเสธ' && window.isFullyApproved(r) && !ro2 && (
+                            {r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก' && r.status !== 'ถูกปฏิเสธ' && r.status !== 'รอตรวจรับงาน' && window.isFullyApproved(r) && !ro2 && (
                               <button className="btn btn-good btn-sm" title="ปิดงาน" onClick={() => closeWork(r)}>
                                 <Icon name="check" size={13} />
                               </button>
