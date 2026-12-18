@@ -228,6 +228,9 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
   const setExtra = (i, patch) => setClosing(c => c ? { ...c, form: { ...c.form, toolsExtra: (c.form.toolsExtra || []).map((x, j) => j === i ? { ...x, ...patch } : x) } } : c);
   const addExtra = () => setClosing(c => c ? { ...c, form: { ...c.form, toolsExtra: [...(c.form.toolsExtra || []), { name: '', inQty: '1', outQty: '' }] } } : c);
   const delExtra = (i) => setClosing(c => c ? { ...c, form: { ...c.form, toolsExtra: (c.form.toolsExtra || []).filter((_, j) => j !== i) } } : c);
+  const addList = (key, blank) => setClosing(c => c ? { ...c, form: { ...c.form, [key]: [...(c.form[key] || []), blank] } } : c);
+  const setList = (key, i, patch) => setClosing(c => c ? { ...c, form: { ...c.form, [key]: (c.form[key] || []).map((x, j) => j === i ? (typeof x === 'string' ? patch : { ...x, ...patch }) : x) } } : c);
+  const delList = (key, i) => setClosing(c => c ? { ...c, form: { ...c.form, [key]: (c.form[key] || []).filter((_, j) => j !== i) } } : c);
   const setTool = (name, patch) => setClosing(c => c ? { ...c, form: { ...c.form, tools: { ...(c.form.tools || {}), [name]: { ...((c.form.tools || {})[name] || {}), ...patch } } } } : c);
 
   // ---- ปิดใบแจ้งซ่อม (หน้าตาเดียวกับบันทึกการซ่อม) ----
@@ -239,7 +242,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
         startDate: r.startedAt ? String(r.startedAt).slice(0, 10) : today(), endDate: today(),
         startTime: '', endTime: '', prevention: '',
         detail: r.techDetail || '', cause: '', solution: '', parts: '', cost: '',
-        technician: me || '', testResult: '', afterStatus: 'ใช้งานได้', photos: [], tools: {}, toolsExtra: [], noTools: null,
+        technician: me || '', testResult: '', afterStatus: 'ใช้งานได้', photos: [], tools: {}, toolsExtra: [], noTools: null, solutionsExtra: [], partsExtra: [],
       },
     });
   }
@@ -264,7 +267,10 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     const ok = await confirmDialog('ยืนยันปิดใบแจ้งซ่อม?', r.id + ' · ' + r.machineId + ' — ตรวจสอบข้อมูลทั้งหมดแล้ว และเปลี่ยนสถานะเป็น "รอตรวจรับงาน" (ผู้แจ้งซ่อม / QA / Safety ตรวจรับต่อ)', 'ยืนยันปิดใบแจ้งซ่อม');
     if (!ok) return;
     setSaving(true);
-    let record = { ...form, machineId: r.machineId || '', machineName: r.machineName || '' };
+    const solAll = [form.solution, ...(form.solutionsExtra || [])].map(x => String(x || '').trim()).filter(Boolean);
+    const partAll = [form.parts, ...(form.partsExtra || []).map(p => (p.name || '').trim() ? (p.name.trim() + (p.qty ? ' x ' + p.qty : '')) : '')].map(x => String(x || '').trim()).filter(Boolean);
+    let record = { ...form, solution: solAll.map((x, i) => solAll.length > 1 ? (i + 1) + '. ' + x : x).join('\n'), parts: partAll.join(', '), machineId: r.machineId || '', machineName: r.machineName || '' };
+    delete record.solutionsExtra; delete record.partsExtra; delete record.tools; delete record.toolsExtra; delete record.noTools;
     setDb(prev => ({
       ...prev,
       repairHistory: [record, ...(prev.repairHistory || [])],
@@ -560,11 +566,29 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
               <Field label="วิธีแก้ไข" required>
                 <textarea className="textarea" value={f.solution} onChange={e => setF('solution', e.target.value)} required />
               </Field>
+              {(f.solutionsExtra || []).map((x, i) => (
+                <div key={i} style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'flex-start' }}>
+                  <textarea className="textarea" style={{ flex: 1 }} value={x} placeholder={'วิธีแก้ไขข้อที่ ' + (i + 2)} onChange={e => setList('solutionsExtra', i, e.target.value)} />
+                  <button type="button" className="btn btn-ghost btn-sm" title="ลบ" onClick={() => delList('solutionsExtra', i)}>✕</button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => addList('solutionsExtra', '')}>+ เพิ่มวิธีแก้ไข</button>
             </div>
 
-            <Field label="อะไหล่ที่ใช้">
-              <input className="input" value={f.parts} onChange={e => setF('parts', e.target.value)} placeholder="เช่น Bearing 6204 x 2" />
-            </Field>
+            <div style={{ gridColumn: '1/-1' }}>
+              <Field label="อะไหล่ที่ใช้">
+                <input className="input" value={f.parts} onChange={e => setF('parts', e.target.value)} placeholder="เช่น Bearing 6204 x 2" />
+              </Field>
+              {(f.partsExtra || []).map((p, i) => (
+                <div key={i} style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input className="input" style={{ flex: '1 1 160px' }} value={p.name || ''} placeholder="ชื่ออะไหล่" onChange={e => setList('partsExtra', i, { name: e.target.value })} />
+                  <span style={{ fontSize: '0.78rem', opacity: .7 }}>จำนวน</span>
+                  <input className="input" inputMode="numeric" style={{ width: 64, padding: '4px 8px' }} value={p.qty || ''} onChange={e => setList('partsExtra', i, { qty: e.target.value })} />
+                  <button type="button" className="btn btn-ghost btn-sm" title="ลบ" onClick={() => delList('partsExtra', i)}>✕</button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => addList('partsExtra', { name: '', qty: '1' })}>+ เพิ่มอะไหล่</button>
+            </div>
             <Field label="ค่าใช้จ่าย (บาท)">
               <input type="number" min="0" className="input num" value={f.cost} onChange={e => setF('cost', e.target.value)} />
             </Field>
