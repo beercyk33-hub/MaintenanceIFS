@@ -31,6 +31,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     { key: 'รอรับงาน',        icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'QA/Safety อนุมัติแล้ว รอช่างเข้าซ่อม' },
     { key: 'กำลังดำเนินการ',  icon: 'bolt',     accent: '#6cb8ff', tint: 'rgba(108,184,255,0.14)', border: 'rgba(108,184,255,0.34)', desc: 'ช่างกำลังซ่อมอยู่' },
     { key: 'รออะไหล่',        icon: 'calendar', accent: '#ff9e4b', tint: 'rgba(255,158,75,0.14)',  border: 'rgba(255,158,75,0.34)',  desc: 'รออะไหล่/รอผู้รับจ้างภายนอก' },
+    { key: 'รอตรวจรับงาน',   icon: 'check',    accent: '#b48cff', tint: 'rgba(180,140,255,0.14)', border: 'rgba(180,140,255,0.34)', desc: 'ช่างซ่อมเสร็จแล้ว รอผู้แจ้งซ่อม / QA / Safety ตรวจรับงาน' },
     { key: 'ซ่อมเสร็จ',       icon: 'check',    accent: '#34e3a5', tint: 'rgba(52,227,165,0.14)',  border: 'rgba(52,227,165,0.34)',  desc: 'งานปิดสมบูรณ์ มีบันทึกการซ่อม' },
     { key: 'ยกเลิก',          icon: 'close',    accent: '#9ab0d6', tint: 'rgba(154,176,214,0.10)', border: 'rgba(154,176,214,0.30)', desc: 'ยกเลิกใบงาน ไม่ดำเนินการต่อ' },
   ];
@@ -77,11 +78,40 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     toast('success', 'อัปเดตสถานะแล้ว');
   };
 
-  const closeWork = async (r) => {
-    if (!await confirmDialog('ปิดงานซ่อม?', r.id + ' ' + r.machineId + ' - จะถูกตั้งสถานะเป็น "ซ่อมเสร็จ"', 'ปิดงาน')) return;
+  // ตรวจรับงานหลังช่างซ่อมเสร็จ (ผู้แจ้งซ่อม / QA / Safety)
+  const liveOf = (d) => (d && (db.repairRequests || []).find(x => x.id === d.id)) || d;
+  const doAccept = async (r) => {
+    if (!currentUser) { requestLogin && requestLogin('กรุณาเข้าสู่ระบบเพื่อตรวจรับงาน'); return; }
+    const slots = window.acceptSlots(currentUser, r);
+    if (!slots.length) { toast('warning', 'คุณไม่มีสิทธิ์ตรวจรับงานนี้ หรือตรวจรับไปแล้ว'); return; }
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+    const pick = () => ({ slot: (document.getElementById('acc-slot') || {}).value || slots[0].key, note: ((document.getElementById('acc-note') || {}).value || '').trim() });
+    const res = await window.Swal.fire({
+      title: 'ตรวจรับงาน ' + r.id,
+      html: '<div style="text-align:left;font-size:0.9rem">' + esc(r.machineId + ' ' + (r.machineName || '')) + ' — ช่างซ่อมเสร็จแล้ว กรุณาตรวจรับงาน' +
+        (slots.length > 1 ? '<div style="margin-top:8px">ตรวจรับในนาม</div><select id="acc-slot" class="swal2-select" style="margin:4px 0;width:100%">' + slots.map(x => '<option value="' + x.key + '">' + x.label + '</option>').join('') + '</select>' : '') +
+        '</div><textarea id="acc-note" class="swal2-textarea" placeholder="หมายเหตุ (ถ้าไม่ผ่านต้องระบุเหตุผล)"></textarea>',
+      showDenyButton: true, showCancelButton: true,
+      confirmButtonText: 'ผ่าน — ตรวจรับงาน', denyButtonText: 'ไม่ผ่าน — ส่งกลับให้ช่าง', cancelButtonText: 'ปิด',
+      preConfirm: () => pick(),
+      preDeny: () => { const p = pick(); if (!p.note) { window.Swal.showValidationMessage('กรุณาระบุเหตุผลที่ไม่ผ่าน'); return false; } return p; },
+    });
+    if (!res.isConfirmed && !res.isDenied) return;
+    const ok = !!res.isConfirmed;
+    const val = res.value;
     setDb(prev => ({
       ...prev,
-      repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, status: 'ซ่อมเสร็จ' } : x),
+      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.applyAcceptance(x, val.slot, ok, val.note, currentUser) : x),
+    }));
+    setDetail(null);
+    toast(ok ? 'success' : 'warning', ok ? 'ตรวจรับงาน ' + r.id + ' แล้ว' : 'ส่ง ' + r.id + ' กลับให้ช่างแก้ไข');
+  };
+
+  const closeWork = async (r) => {
+    if (!await confirmDialog('ปิดงานซ่อม?', r.id + ' ' + r.machineId + ' - จะถูกตั้งสถานะเป็น "รอตรวจรับงาน" (ผู้แจ้งซ่อม / QA / Safety ตรวจรับต่อ)', 'ปิดงาน')) return;
+    setDb(prev => ({
+      ...prev,
+      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.startAcceptance(x) : x),
     }));
     toast('success', 'ปิดงานเรียบร้อย');
   };
@@ -197,6 +227,11 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                                 <Icon name="check" size={13} />
                               </button>
                             )}
+                            {window.acceptSlots && window.acceptSlots(currentUser, r).length > 0 && (
+                              <button className="btn btn-sm" title="ตรวจรับงาน" onClick={() => doAccept(r)} style={{ background: '#b48cff', color: '#fff', border: 'none' }}>
+                                <Icon name="check" size={13} />
+                              </button>
+                            )}
                             {!ro2 && (<button className="btn btn-ghost btn-sm" title="แก้ไขสถานะ" onClick={() => updateStatus(r)}>
                               <Icon name="edit" size={13} />
                             </button>)}
@@ -223,6 +258,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                footer={
                  <>
                    <button className="btn btn-ghost" onClick={() => setDetail(null)}>ปิด</button>
+                   {detail && window.acceptSlots && window.acceptSlots(currentUser, liveOf(detail)).length > 0 && (<button className="btn btn-primary" onClick={() => doAccept(liveOf(detail))}><Icon name="check" size={14} /> ตรวจรับงาน</button>)}
                    <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                      <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                    </button>
@@ -231,7 +267,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                    </button>}
                  </>
                }>
-          {detail && <RepairDetail r={detail} db={db} />}
+          {detail && <RepairDetail r={liveOf(detail)} db={db} />}
         </Modal>
 
         {formSheet && window.RepairFormSheet && (
@@ -339,6 +375,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
              footer={
                <>
                  <button className="btn btn-ghost" onClick={() => setDetail(null)}>ปิด</button>
+                 {detail && window.acceptSlots && window.acceptSlots(currentUser, liveOf(detail)).length > 0 && (<button className="btn btn-primary" onClick={() => doAccept(liveOf(detail))}><Icon name="check" size={14} /> ตรวจรับงาน</button>)}
                  <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                    <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                  </button>
@@ -347,7 +384,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                  </button>}
                </>
              }>
-        {detail && <RepairDetail r={detail} db={db} />}
+        {detail && <RepairDetail r={liveOf(detail)} db={db} />}
       </Modal>
 
       {formSheet && window.RepairFormSheet && (
@@ -386,6 +423,8 @@ function RepairDetail({ r, db }) {
         <TrackDetailField label="แผนกผู้แจ้ง" value={r.department || '-'} />
         <TrackDetailField label="ผู้รับผิดชอบงาน" value={r.assignee || 'ยังไม่มอบหมาย'} />
         {r.repairDecision && <TrackDetailField label="ช่างประเมินว่า" value={r.repairDecision} />}
+        {r.status === 'รอตรวจรับงาน' && <TrackDetailField label="ตรวจรับงาน" value={window.ACCEPT_ROLES.map(x => x.short + ' ' + ((((r.acceptance || {})[x.key]) || {}).status === 'accepted' ? '✓' : 'รอ')).join(' · ')} />}
+        {r.acceptReject && r.status !== 'ซ่อมเสร็จ' && <TrackDetailField label="ตรวจรับไม่ผ่านล่าสุด" value={r.acceptReject.by + (r.acceptReject.name ? ' (' + r.acceptReject.name + ')' : '') + ': ' + (r.acceptReject.note || '-')} />}
         {r.contractStatus && <TrackDetailField label="สถานะช่างภายนอก" value={r.contractStatus + (r.siteVisitDate ? ' · เข้าดูหน้างาน ' + fmtDate(r.siteVisitDate) : '')} />}
         {r.techMethods && r.techMethods.length > 0 && <TrackDetailField label="แนวทางการซ่อม" value={r.techMethods.join(', ') + (r.contractor ? ' (ผู้รับเหมา: ' + r.contractor + ')' : '')} />}
         {r.eta && <TrackDetailField label="คาดว่าจะแล้วเสร็จ" value={fmtDate(r.eta)} />}
