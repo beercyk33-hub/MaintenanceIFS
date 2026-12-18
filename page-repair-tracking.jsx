@@ -99,7 +99,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     const detailHtml = '<table style="width:100%;font-size:0.85rem;text-align:left;border-collapse:collapse;margin-bottom:8px">' + rows.map(x => '<tr><td style="padding:3px 8px 3px 0;opacity:.65;white-space:nowrap;vertical-align:top">' + x[0] + '</td><td style="padding:3px 0">' + esc(x[1]) + '</td></tr>').join('') + '</table>';
     const res = await window.Swal.fire({
       title: 'ตรวจรับงาน ' + r.id, width: 640,
-      html: '<div style="text-align:left;font-size:0.9rem">' + detailHtml + '<b>ช่างซ่อมเสร็จแล้ว กรุณาตรวจรับงาน</b>' +
+      html: '<div style="text-align:left;font-size:0.9rem"><b>' + esc(r.machineId + ' ' + (r.machineName || '')) + ' — ช่างซ่อมเสร็จแล้ว กรุณาตรวจรับงาน</b>' +
         (slots.length > 1 ? '<div style="margin-top:8px">ตรวจรับในนาม</div><select id="acc-slot" class="swal2-select" style="margin:4px 0;width:100%">' + slots.map(x => '<option value="' + x.key + '">' + x.label + '</option>').join('') + '</select>' : '') +
         '</div><textarea id="acc-note" class="swal2-textarea" placeholder="หมายเหตุ (ถ้าไม่ผ่านต้องระบุเหตุผล)"></textarea>',
       showDenyButton: true, showCancelButton: true,
@@ -239,7 +239,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                               </button>
                             )}
                             {window.acceptSlots && window.acceptSlots(currentUser, r).length > 0 && (
-                              <button className="btn btn-sm" title="ตรวจรับงาน" onClick={() => doAccept(r)} style={{ background: '#b48cff', color: '#fff', border: 'none' }}>
+                              <button className="btn btn-sm" title="ตรวจรับงาน (เปิดรายละเอียด)" onClick={() => setDetail(r)} style={{ background: '#b48cff', color: '#fff', border: 'none' }}>
                                 <Icon name="check" size={13} />
                               </button>
                             )}
