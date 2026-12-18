@@ -25,7 +25,6 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
 
   // Status definitions with colour theme + icon.
   const STATUSES = [
-    { key: 'รอมอบหมาย',       icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'แจ้งซ่อมแล้ว (พื้นที่ที่ยังไม่มีช่างรับผิดชอบ) รอแอดมิน Eng มอบหมายช่าง' },
     { key: 'รอประเมิน',       icon: 'user',     accent: '#8ad6ff', tint: 'rgba(138,214,255,0.14)', border: 'rgba(138,214,255,0.34)', desc: 'มอบหมายช่างแล้ว รอช่างตรวจเช็คและประเมินแนวทางซ่อม' },
     { key: 'รออนุมัติ',       icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'ช่างประเมินแล้ว รอ QA/Safety ประเมินความเสี่ยงและอนุมัติ' },
     { key: 'ถูกปฏิเสธ',       icon: 'close',    accent: '#ff5a7a', tint: 'rgba(255,90,122,0.14)',  border: 'rgba(255,90,122,0.34)',  desc: 'ปฏิเสธจากผู้อนุมัติคนใดคนหนึ่ง' },
@@ -36,12 +35,14 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     { key: 'ยกเลิก',          icon: 'close',    accent: '#9ab0d6', tint: 'rgba(154,176,214,0.10)', border: 'rgba(154,176,214,0.30)', desc: 'ยกเลิกใบงาน ไม่ดำเนินการต่อ' },
   ];
   const STATUS_KEYS = STATUSES.map(s => s.key);
+  // ไม่มีสถานะ "รอมอบหมาย" แล้ว — ใบเก่าที่ค้างสถานะนี้นับเป็น "รอช่างประเมินหน้างาน"
+  const normSt = (st) => (st === 'รอมอบหมาย' ? 'รอประเมิน' : st);
 
   // Counts per status (incl. legacy records with unknown status falling back to "รอรับงาน")
   const counts = React.useMemo(() => {
     const c = Object.fromEntries(STATUS_KEYS.map(s => [s, 0]));
     for (const r of db.repairRequests) {
-      const k = STATUS_KEYS.includes(r.status) ? r.status : 'รอรับงาน';
+      const k = STATUS_KEYS.includes(normSt(r.status)) ? normSt(r.status) : 'รอรับงาน';
       c[k]++;
     }
     return c;
@@ -89,7 +90,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   if (selectedStatus) {
     const def = STATUSES.find(s => s.key === selectedStatus) || STATUSES[0];
     const list = (() => {
-      let l = db.repairRequests.filter(r => (STATUS_KEYS.includes(r.status) ? r.status : 'รอรับงาน') === selectedStatus);
+      let l = db.repairRequests.filter(r => (STATUS_KEYS.includes(normSt(r.status)) ? normSt(r.status) : 'รอรับงาน') === selectedStatus);
       if (q.trim()) {
         const k = q.trim().toLowerCase();
         l = l.filter(r =>
