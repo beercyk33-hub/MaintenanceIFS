@@ -495,29 +495,6 @@ function RepairDetail({ r, db }) {
         </div>
       )}
 
-      {(r.status === 'รอตรวจรับงาน' || (r.acceptance && r.status === 'ซ่อมเสร็จ')) && window.ACCEPT_ROLES && (
-        <div>
-          <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }} className="flex items-center gap-1">
-            <Icon name="check" size={13} /> สถานะการตรวจรับงาน
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
-            {window.ACCEPT_ROLES.map(x => {
-              const a = (r.acceptance || {})[x.key] || {};
-              const done = a.status === 'accepted';
-              return (
-                <div key={x.key} style={{ border: '1px solid var(--line, rgba(255,255,255,.12))', borderRadius: 10, padding: '8px 10px', fontSize: '0.8rem' }}>
-                  <div style={{ fontWeight: 600 }}>{x.label}</div>
-                  <div style={{ color: done ? '#3ddc97' : '#f5b84a', fontWeight: 600 }}>{done ? '✓ ตรวจรับแล้ว' : 'รอตรวจรับ'}</div>
-                  {done && a.name && <div style={{ opacity: .8 }}>{a.name}</div>}
-                  {done && a.at && <div style={{ opacity: .6 }}>{new Date(a.at).toLocaleString('th-TH')}</div>}
-                  {done && a.note && <div style={{ opacity: .8 }}>{a.note}</div>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {window.ApprovalTimeline && (
         <div>
           <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }} className="flex items-center gap-1">
@@ -546,6 +523,29 @@ function RepairDetail({ r, db }) {
                 )}
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {(r.status === 'รอตรวจรับงาน' || (r.acceptance && r.status === 'ซ่อมเสร็จ')) && window.ACCEPT_ROLES && (
+        <div>
+          <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }} className="flex items-center gap-1">
+            <Icon name="check" size={13} /> สถานะการตรวจรับงาน
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+            {window.ACCEPT_ROLES.map(x => {
+              const a = (r.acceptance || {})[x.key] || {};
+              const done = a.status === 'accepted';
+              return (
+                <div key={x.key} style={{ border: '1px solid var(--line, rgba(255,255,255,.12))', borderRadius: 10, padding: '8px 10px', fontSize: '0.8rem' }}>
+                  <div style={{ fontWeight: 600 }}>{x.label}</div>
+                  <div style={{ color: done ? '#3ddc97' : '#f5b84a', fontWeight: 600 }}>{done ? '✓ ตรวจรับแล้ว' : 'รอตรวจรับ'}</div>
+                  {done && a.name && <div style={{ opacity: .8 }}>{a.name}</div>}
+                  {done && a.at && <div style={{ opacity: .6 }}>{new Date(a.at).toLocaleString('th-TH')}</div>}
+                  {done && a.note && <div style={{ opacity: .8 }}>{a.note}</div>}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
