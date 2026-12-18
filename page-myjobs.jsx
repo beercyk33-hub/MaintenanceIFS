@@ -216,6 +216,15 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     toast('success', 'ส่ง ' + r.id + ' ให้ QA / Safety ประเมินความเสี่ยงและอนุมัติแล้ว');
   };
 
+  // ---- เครื่องมือ/อุปกรณ์ที่นำเข้าซ่อม (ตามแบบฟอร์ม EN-Rec.227-5) ----
+  const CLOSE_TOOLS = [
+    'ประแจเลื่อน 450mm.', 'ประแจเลื่อน 300 mm.', 'ประแจปากตาย No.6-24mm.', 'ประแจหกเหลี่ยม inch No.1/16" - 3/8"', 'ประแจหกเหลี่ยม mm. No. 1.5-10',
+    'ชุดไขควง', 'คีมล็อค', 'คีมตัดสายไฟ', 'คีมปากจิ้งจก', 'ชุดบล็อก No.10-24 mm.', 'ชุดดอกต๊าปเกลียว', 'ประแจปอนด์ 1/2"', 'คีมหนีบแหวนปากงอ 9"', 'คีมถ่างแหวน', 'บล็อกลม',
+    'หน้ากากเชื่อม', 'หน้ากากเจีย', 'หลอดไฟ', 'คลิปบอร์ด',
+  ];
+  const toolCount = (f) => Object.values(f.tools || {}).filter(t => t && t.on).length + ((f.toolsOther || '').trim() ? 1 : 0);
+  const setTool = (name, patch) => setClosing(c => c ? { ...c, form: { ...c.form, tools: { ...(c.form.tools || {}), [name]: { ...((c.form.tools || {})[name] || {}), ...patch } } } } : c);
+
   // ---- ปิดใบแจ้งซ่อม (หน้าตาเดียวกับบันทึกการซ่อม) ----
   function openClose(r) {
     setClosing({
@@ -225,7 +234,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
         startDate: r.startedAt ? String(r.startedAt).slice(0, 10) : today(), endDate: today(),
         startTime: '', endTime: '', prevention: '',
         detail: r.techDetail || '', cause: '', solution: '', parts: '', cost: '',
-        technician: me || '', testResult: '', afterStatus: 'ใช้งานได้', photos: [],
+        technician: me || '', testResult: '', afterStatus: 'ใช้งานได้', photos: [], tools: {}, toolsOther: '',
       },
     });
   }
@@ -237,6 +246,9 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     if (!form.solution.trim() || !form.technician.trim()) {
       toast('warning', 'กรุณากรอกวิธีแก้ไข และผู้ดำเนินการ'); return;
     }
+    if (toolCount(form) === 0) {
+      toast('warning', 'กรุณาเลือกเครื่องมือ/อุปกรณ์ที่นำเข้าซ่อมอย่างน้อย 1 รายการ ก่อนปิดใบแจ้งซ่อม'); return;
+    }
     const ok = await confirmDialog('ยืนยันปิดใบแจ้งซ่อม?', r.id + ' · ' + r.machineId + ' — ตรวจสอบข้อมูลทั้งหมดแล้ว และเปลี่ยนสถานะเป็น "รอตรวจรับงาน" (ผู้แจ้งซ่อม / QA / Safety ตรวจรับต่อ)', 'ยืนยันปิดใบแจ้งซ่อม');
     if (!ok) return;
     setSaving(true);
@@ -244,7 +256,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     setDb(prev => ({
       ...prev,
       repairHistory: [record, ...(prev.repairHistory || [])],
-      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.startAcceptance(x) : x),
+      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.startAcceptance({ ...x, toolsIn: { items: Object.entries(form.tools || {}).filter(e => e[1] && e[1].on).map(e => ({ name: e[0], inQty: e[1].inQty || '1', outQty: e[1].outQty || '' })), other: (form.toolsOther || '').trim() } }) : x),
     }));
     if (form.photos && form.photos.length > 0) {
       window.Swal.fire({
@@ -477,6 +489,33 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
               <input type="time" className="input" value={f.endTime} onChange={e => setF('endTime', e.target.value)} />
             </Field>
 
+            <div style={{ gridColumn: '1/-1', border: '1px solid rgba(255,255,255,.18)', borderRadius: 12, padding: '10px 12px' }}>
+              <div style={{ fontWeight: 700, marginBottom: 2 }}>เครื่องมือ/อุปกรณ์ที่นำเข้าซ่อม <span style={{ color: '#ff6b81' }}>*</span></div>
+              <div style={{ fontSize: '0.78rem', opacity: .7, marginBottom: 8 }}>เลือกอย่างน้อย 1 รายการ (ระบุจำนวนนำเข้า / นำออก) จึงจะปิดใบแจ้งซ่อมได้ · เลือกแล้ว {toolCount(f)} รายการ</div>
+              {CLOSE_TOOLS.map(n => {
+                const t = (f.tools || {})[n] || {};
+                return (
+                  <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0', borderTop: '1px solid rgba(255,255,255,.07)', flexWrap: 'wrap' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 180px', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={!!t.on} style={{ width: 20, height: 20 }} onChange={e => setTool(n, { on: e.target.checked, inQty: e.target.checked ? (t.inQty || '1') : '' })} />
+                      <span>{n}</span>
+                    </label>
+                    {t.on && (
+                      <>
+                        <span style={{ fontSize: '0.78rem', opacity: .7 }}>นำเข้า</span>
+                        <input className="input" inputMode="numeric" style={{ width: 60, padding: '4px 8px' }} value={t.inQty || ''} onChange={e => setTool(n, { inQty: e.target.value })} />
+                        <span style={{ fontSize: '0.78rem', opacity: .7 }}>นำออก</span>
+                        <input className="input" inputMode="numeric" style={{ width: 60, padding: '4px 8px' }} value={t.outQty || ''} onChange={e => setTool(n, { outQty: e.target.value })} />
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+              <div style={{ marginTop: 8 }}>
+                <div style={{ fontSize: '0.8rem', opacity: .8, marginBottom: 4 }}>เครื่องมือ/อุปกรณ์อื่นๆ</div>
+                <input className="input" value={f.toolsOther || ''} onChange={e => setF('toolsOther', e.target.value)} placeholder="ระบุชื่อและจำนวน (ถ้ามี)" />
+              </div>
+            </div>
             <div style={{ gridColumn: '1/-1' }}>
               <Field label="สาเหตุของปัญหา">
                 <textarea className="textarea" value={f.cause} onChange={e => setF('cause', e.target.value)} />
