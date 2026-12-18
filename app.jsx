@@ -63,6 +63,7 @@ const NAV = [
   { key: 'repair-new',   label: 'เขียนใบแจ้งซ่อม',    icon: 'wrench'    },
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
   { key: 'assign',       label: 'มอบหมายงานช่าง',     icon: 'user',     adminOnly: true },
+  { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true },
   { key: 'mywork',       label: 'งานของช่าง (ดูแทน)',  icon: 'user',     roles: ['Admin'] },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar'  },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
@@ -152,7 +153,7 @@ const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false, c
     <aside className={'glass rounded-3xl p-3 sidebar-mobile ' + (mobileOpen ? 'open' : '')}
            style={{ width: collapsed ? '70px' : '240px', position: 'sticky', top: 16, alignSelf: 'flex-start', transition: 'width 0.25s ease', overflow: 'hidden' }}>
       <nav className="flex flex-col gap-1">
-        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
+        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.engOnly || window.__engAdmin) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
           <div key={n.key}
                className={'nav-link ' + (route === n.key ? 'active' : '')}
                onClick={() => { onNav(n.key); onCloseMobile(); }}
@@ -393,6 +394,7 @@ function App() {
   const repBlocked = !!currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(route);
   const repAreas = reporterAreas(currentUser, db);
   window.__reporterAreas = repAreas;
+  window.__engAdmin = !!currentUser && currentUser.role === 'Admin' && (() => { let d = currentUser.department; if (!d) { const uu = (db.users || []).find(x => x && x.username === currentUser.username); d = uu && uu.department; } return !d || /eng|วิศวกรรม|ซ่อมบำรุง/i.test(String(d)); })();
   const viewDb = scopeDb(db, repAreas);
   const props = { db: viewDb, setDb: setDbAndSave, nav: setRoute, conn, currentUser, requestLogin };
   let page = null;
@@ -407,6 +409,7 @@ function App() {
     case 'reports':      page = <window.PageReports {...props} />; break;
     case 'iot':          page = <window.PageIoT {...props} />; break;
     case 'assign':       page = <window.PageAssign {...props} />; break;
+    case 'techstatus':   page = window.__engAdmin ? <window.PageTechStatus {...props} /> : <window.PageDashboard {...props} />; break;
     case 'myjobs':       page = <window.PageMyJobs {...props} />; break;
     case 'mywork':       page = <window.PageMyWork {...props} />; break;
     case 'admin':        page = adminUnlocked ? <window.PageAdmin {...props} /> : null; break;
