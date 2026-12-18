@@ -11,7 +11,7 @@ function PageRepairRequest({ db, setDb, nav }) {
     reporter: '',
     symptom: '',
     urgency: 'ไม่เร่งด่วน',
-    status: 'รอมอบหมาย',
+    status: 'รอประเมิน', // ส่งให้ช่างประเมินหน้างานทันที (ไม่มีขั้น "รอมอบหมาย")
     assignee: '',
     note: '',
     department: '',
