@@ -222,6 +222,8 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     'ชุดไขควง', 'คีมล็อค', 'คีมตัดสายไฟ', 'คีมปากจิ้งจก', 'ชุดบล็อก No.10-24 mm.', 'ชุดดอกต๊าปเกลียว', 'ประแจปอนด์ 1/2"', 'คีมหนีบแหวนปากงอ 9"', 'คีมถ่างแหวน', 'บล็อกลม',
     'หน้ากากเชื่อม', 'หน้ากากเจีย', 'หลอดไฟ', 'คลิปบอร์ด',
   ];
+  const TOOL_REQUIRED_AREAS = ['PRP', 'PRC', 'PRB', 'UHT', 'WH'];
+  const toolRequired = (area) => TOOL_REQUIRED_AREAS.includes(String(area || '').trim().toUpperCase());
   const toolCount = (f) => Object.values(f.tools || {}).filter(t => t && t.on).length + (f.toolsExtra || []).filter(x => x && (x.name || '').trim()).length;
   const setExtra = (i, patch) => setClosing(c => c ? { ...c, form: { ...c.form, toolsExtra: (c.form.toolsExtra || []).map((x, j) => j === i ? { ...x, ...patch } : x) } } : c);
   const addExtra = () => setClosing(c => c ? { ...c, form: { ...c.form, toolsExtra: [...(c.form.toolsExtra || []), { name: '', inQty: '1', outQty: '' }] } } : c);
@@ -237,7 +239,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
         startDate: r.startedAt ? String(r.startedAt).slice(0, 10) : today(), endDate: today(),
         startTime: '', endTime: '', prevention: '',
         detail: r.techDetail || '', cause: '', solution: '', parts: '', cost: '',
-        technician: me || '', testResult: '', afterStatus: 'ใช้งานได้', photos: [], tools: {}, toolsExtra: [],
+        technician: me || '', testResult: '', afterStatus: 'ใช้งานได้', photos: [], tools: {}, toolsExtra: [], noTools: false,
       },
     });
   }
@@ -249,8 +251,9 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     if (!form.solution.trim() || !form.technician.trim()) {
       toast('warning', 'กรุณากรอกวิธีแก้ไข และผู้ดำเนินการ'); return;
     }
-    if (toolCount(form) === 0) {
-      toast('warning', 'กรุณาเลือกเครื่องมือ/อุปกรณ์ที่นำเข้าซ่อมอย่างน้อย 1 รายการ ก่อนปิดใบแจ้งซ่อม'); return;
+    const skipTools = !toolRequired(r.area) && !!form.noTools;
+    if (!skipTools && toolCount(form) === 0) {
+      toast('warning', toolRequired(r.area) ? 'พื้นที่ไลน์ผลิต/คลังสินค้า ต้องแนบเครื่องมือ/อุปกรณ์ที่นำเข้าซ่อมอย่างน้อย 1 รายการ ก่อนปิดใบแจ้งซ่อม' : 'กรุณาเลือกเครื่องมือที่นำเข้าซ่อม หรือเลือก "ไม่มีเครื่องมือนำเข้า"'); return;
     }
     const ok = await confirmDialog('ยืนยันปิดใบแจ้งซ่อม?', r.id + ' · ' + r.machineId + ' — ตรวจสอบข้อมูลทั้งหมดแล้ว และเปลี่ยนสถานะเป็น "รอตรวจรับงาน" (ผู้แจ้งซ่อม / QA / Safety ตรวจรับต่อ)', 'ยืนยันปิดใบแจ้งซ่อม');
     if (!ok) return;
@@ -259,7 +262,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     setDb(prev => ({
       ...prev,
       repairHistory: [record, ...(prev.repairHistory || [])],
-      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.startAcceptance({ ...x, toolsIn: { items: Object.entries(form.tools || {}).filter(e => e[1] && e[1].on).map(e => ({ name: e[0], inQty: e[1].inQty || '1', outQty: e[1].outQty || '' })), extra: (form.toolsExtra || []).filter(x => x && (x.name || '').trim()).map(x => ({ name: x.name.trim(), inQty: x.inQty || '1', outQty: x.outQty || '' })) } }) : x),
+      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.startAcceptance({ ...x, toolsIn: skipTools ? { none: true, items: [], extra: [] } : { items: Object.entries(form.tools || {}).filter(e => e[1] && e[1].on).map(e => ({ name: e[0], inQty: e[1].inQty || '1', outQty: e[1].outQty || '' })), extra: (form.toolsExtra || []).filter(x => x && (x.name || '').trim()).map(x => ({ name: x.name.trim(), inQty: x.inQty || '1', outQty: x.outQty || '' })) } }) : x),
     }));
     if (form.photos && form.photos.length > 0) {
       window.Swal.fire({
@@ -493,8 +496,16 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
             </Field>
 
             <div style={{ gridColumn: '1/-1', border: '1px solid rgba(255,255,255,.18)', borderRadius: 12, padding: '10px 12px' }}>
-              <div style={{ fontWeight: 700, marginBottom: 2 }}>เครื่องมือ/อุปกรณ์ที่นำเข้าซ่อม <span style={{ color: '#ff6b81' }}>*</span></div>
-              <div style={{ fontSize: '0.78rem', opacity: .7, marginBottom: 8 }}>เลือกอย่างน้อย 1 รายการ (ระบุจำนวนนำเข้า / นำออก) จึงจะปิดใบแจ้งซ่อมได้ · เลือกแล้ว {toolCount(f)} รายการ</div>
+              <div style={{ fontWeight: 700, marginBottom: 2 }}>เครื่องมือ/อุปกรณ์ที่นำเข้าซ่อม {toolRequired(closing.r.area) && <span style={{ color: '#ff6b81' }}>*</span>}</div>
+              {toolRequired(closing.r.area) ? (
+                <div style={{ fontSize: '0.78rem', opacity: .8, marginBottom: 8 }}>พื้นที่ไลน์ผลิต/คลังสินค้า ({closing.r.area}) ต้องแนบ — เลือกอย่างน้อย 1 รายการ (ระบุจำนวนนำเข้า / นำออก) · เลือกแล้ว {toolCount(f)} รายการ</div>
+              ) : (
+                <div style={{ display: 'flex', gap: 8, margin: '4px 0 8px', flexWrap: 'wrap' }}>
+                  <button type="button" className={'btn btn-sm ' + (!f.noTools ? 'btn-primary' : 'btn-ghost')} onClick={() => setF('noTools', false)}>มีเครื่องมือนำเข้า</button>
+                  <button type="button" className={'btn btn-sm ' + (f.noTools ? 'btn-primary' : 'btn-ghost')} onClick={() => setF('noTools', true)}>ไม่มีเครื่องมือนำเข้า</button>
+                </div>
+              )}
+              {(toolRequired(closing.r.area) || !f.noTools) && <>
               {CLOSE_TOOLS.map(n => {
                 const t = (f.tools || {})[n] || {};
                 return (
@@ -528,6 +539,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
                 ))}
                 <button type="button" className="btn btn-sm" onClick={addExtra}>+ เพิ่มเครื่องมือ</button>
               </div>
+              </>}
             </div>
             <div style={{ gridColumn: '1/-1' }}>
               <Field label="สาเหตุของปัญหา">
