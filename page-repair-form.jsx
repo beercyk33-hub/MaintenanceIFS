@@ -172,9 +172,16 @@ function RepairFormSheet({ request, history, onClose }) {
   const cooRejected = slot('coo').status === 'rejected';
   const timeText = (d, t) => [d ? fmtN(d) : '', t || ''].filter(Boolean).join(' เวลา ');
 
+  const acc = r.acceptance || {};
+  const accR = acc.reporter || {}, accQ = acc.qa || {}, accS = acc.safety || {};
+  const accDone = (x) => x.status === 'accepted';
+  const rc = accR.checks || null;
+  const showAcc = closed || r.status === 'รอตรวจรับงาน';
+  const dOf = (x) => (x && x.at) ? String(x.at).slice(0, 10) : '';
+  const qsNames = [accDone(accQ) ? accQ.name : '', accDone(accS) ? accS.name : ''].filter(Boolean).join(' / ');
   const signatures = [
-    { role: 'ผู้แจ้ง',                  name: r.reporter, date: r.date },
-    { role: 'QA / Safety',              ...(approved('safety') ? sig('safety') : sig('qaRisk')) },
+    { role: 'ผู้แจ้ง',                  name: accDone(accR) ? accR.name : r.reporter, date: accDone(accR) ? dOf(accR) : r.date },
+    { role: 'QA / Safety',              ...(qsNames ? { name: qsNames, date: dOf(accDone(accS) ? accS : accQ) } : (approved('safety') ? sig('safety') : sig('qaRisk'))) },
     { role: 'ช่างซ่อมบำรุง',            name: h.technician, date: closed ? h.endDate : '' },
     { role: 'ผจก.ซ่อมบำรุง/วิศวกรรม',   ...sig('deptManager') },
     { role: 'ผู้จัดการทั่วไป',          ...sig('coo') },
@@ -384,19 +391,19 @@ function RepairFormSheet({ request, history, onClose }) {
                 </div>
               </Row>
 
-              {closed && (
+              {showAcc && (
                 <>
                 {/* การตรวจรับงาน */}
                 <Row style={{ borderTop: '1px solid ' + LINE, borderBottom: '1px solid ' + LINE }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', alignItems: 'center', rowGap: 4 }}>
                     <div><b>การตรวจรับงาน</b><div style={{ fontSize: 10 }}>(ผู้แจ้ง)</div></div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 0' }}>
-                      <Check on={closed}>พื้นที่สะอาด</Check>
-                      <Check on={closed}>ไม่มีเครื่องมือตกค้าง</Check>
-                      <Check on={closed && h.afterStatus === 'ใช้งานได้'}>เครื่องจักร/อุปกรณ์ใช้งานได้ปกติ</Check>
+                      <Check on={rc ? !!rc.clean : closed}>พื้นที่สะอาด</Check>
+                      <Check on={rc ? !!rc.noTools : closed}>ไม่มีเครื่องมือตกค้าง</Check>
+                      <Check on={rc ? !!rc.normal : (closed && h.afterStatus === 'ใช้งานได้')}>เครื่องจักร/อุปกรณ์ใช้งานได้ปกติ</Check>
                     </div>
-                    <span></span>
-                    <div><Check on={false}>อื่นๆ <Fill w={260}>{closed && h.afterStatus && h.afterStatus !== 'ใช้งานได้' ? h.afterStatus : ''}</Fill></Check></div>
+                    <span>{accDone(accR) ? <span style={{ fontSize: 10 }}>ผู้ตรวจรับ : {accR.name}</span> : null}</span>
+                    <div><Check on={rc ? !!rc.other : false}>อื่นๆ <Fill w={260}>{rc ? (rc.other || '') : (closed && h.afterStatus && h.afterStatus !== 'ใช้งานได้' ? h.afterStatus : '')}</Fill></Check></div>
                   </div>
                 </Row>
 
