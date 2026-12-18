@@ -270,10 +270,6 @@ const LoginDialog = ({ users, onClose, onLogin, onUsersSync, onRegister, message
             <Icon name="plus" size={13} /> ลงทะเบียนใช้งาน
           </button>
         </div>
-        <div className="glass-soft rounded-xl px-3 py-2" style={{ fontSize: '0.78rem', color: 'var(--ink-dim)' }}>
-          <div style={{ fontWeight: 600, marginBottom: 4 }}>ทดสอบ — บัญชีตัวอย่าง</div>
-          <div>admin / manager / qa / safety / coo / maint · รหัส 1234</div>
-        </div>
       </form>
     </Modal>
   );
