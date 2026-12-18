@@ -194,7 +194,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                   </tr></thead>
                   <tbody>
                     {list.map(r => (
-                      <tr key={r.id}>
+                      <tr key={r.id} style={{ cursor: 'pointer' }} onClick={(e) => { if (e.target.closest('button, a, input, select')) return; setDetail(r); }}>
                         <td className="font-semibold num">{r.id}</td>
                         <td className="num" style={{ whiteSpace: 'nowrap' }}>
                           {fmtDate(r.date)} <span style={{ color: 'var(--ink-faint)' }}>{r.time}</span>
