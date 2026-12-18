@@ -377,7 +377,6 @@ function MHLedgerRows(db, machineId) {
     const parts = [];
     if (r.symptom) parts.push('อาการ: ' + r.symptom);
     if (h.cause) parts.push('สาเหตุ: ' + h.cause);
-    if (h.solution) parts.push('แก้ไข: ' + String(h.solution).replace(/\n+/g, ' '));
     out.push({ date: h.endDate || h.startDate || r.date || '', kind: 'repair', who: h.technician || r.assignee || '', desc: parts.join(' / '), parts: h.parts || '', ok: !h.afterStatus || h.afterStatus === 'ใช้งานได้', note: r.id || '' });
   });
   (db.pmRecords || []).filter(p => p.machineId === machineId).forEach(p => {
