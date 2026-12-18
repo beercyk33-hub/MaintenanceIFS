@@ -623,8 +623,45 @@ function applyApproval(request, roleKey, slot) {
   return next;
 }
 
+// ===== ตรวจรับงานหลังช่างซ่อมเสร็จ: ผู้แจ้งซ่อม / QA / Safety ต้องตรวจรับครบ จึงเป็น "ซ่อมเสร็จ" =====
+const ACCEPT_ROLES = [
+  { key: 'reporter', label: 'ผู้แจ้งซ่อม', short: 'ผู้แจ้ง' },
+  { key: 'qa',       label: 'QA',          short: 'QA' },
+  { key: 'safety',   label: 'Safety',      short: 'Safety' },
+];
+const emptyAcceptance = () => ({ reporter: { status: 'pending' }, qa: { status: 'pending' }, safety: { status: 'pending' } });
+function acceptanceProgress(r) {
+  const a = (r && r.acceptance) || {};
+  return { accepted: ACCEPT_ROLES.filter(x => a[x.key] && a[x.key].status === 'accepted').length, total: ACCEPT_ROLES.length };
+}
+// ช่องตรวจรับที่ user คนนี้ทำได้ (Admin ทำแทนได้ทุกช่องที่ยังรอ)
+function acceptSlots(user, r) {
+  if (!user || !r || r.status !== 'รอตรวจรับงาน') return [];
+  const a = r.acceptance || emptyAcceptance();
+  const pend = ACCEPT_ROLES.filter(x => !(a[x.key] && a[x.key].status === 'accepted'));
+  if (user.role === 'Admin') return pend;
+  const sn = (t) => String(t || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ)\s*/, '').split(/\s+/)[0];
+  return pend.filter(x =>
+    (x.key === 'qa' && user.role === 'QA') ||
+    (x.key === 'safety' && user.role === 'Safety') ||
+    (x.key === 'reporter' && user.role === 'Reporter' &&
+      ((window.__reporterAreas && window.__reporterAreas.includes(r.area)) || (r.reporter && sn(r.reporter) === sn(user.name)))));
+}
+function startAcceptance(x) {
+  return { ...x, status: 'รอตรวจรับงาน', closedAt: new Date().toISOString(), acceptance: emptyAcceptance(), acceptReject: null };
+}
+function applyAcceptance(r, key, ok, note, user) {
+  const meta = ACCEPT_ROLES.find(x => x.key === key);
+  const now = new Date().toISOString();
+  if (!ok) return { ...r, status: 'กำลังดำเนินการ', acceptance: emptyAcceptance(), acceptReject: { by: meta.label, name: (user && user.name) || '', note: note || '', at: now } };
+  const acc = { ...(r.acceptance || emptyAcceptance()), [key]: { status: 'accepted', name: (user && user.name) || '', note: note || '', at: now } };
+  const all = ACCEPT_ROLES.every(x => acc[x.key] && acc[x.key].status === 'accepted');
+  return all ? { ...r, acceptance: acc, status: 'ซ่อมเสร็จ', completedAt: now } : { ...r, acceptance: acc };
+}
+
 // Export to window globals
 Object.assign(window, {
+  ACCEPT_ROLES, emptyAcceptance, acceptanceProgress, acceptSlots, startAcceptance, applyAcceptance,
   GOLDEN_RULES, APPROVAL_ROLES, RISK_LEVELS, blockingRole, nextApprovalRole,
   emptyApprovals, isLegacy, isFullyApproved, isRejected, approvalProgress, awaitingApproval,
   ApprovalDots, ApprovalTimeline, ApprovalDialog, applyApproval,
