@@ -433,33 +433,51 @@ function MHLedgerTable({ machine, rows }) {
     </div>
   );
 }
-function MHLedgerPageHtml(pg, PER) {
+// แบ่งหน้าตามความสูงจริงของแต่ละแถว (ข้อความยาวขึ้นหลายบรรทัด ไม่ตัดทิ้ง)
+function MHEstLines(x) {
+  const L = (t, n) => Math.max(1, Math.ceil(String(t || '').length / n));
+  return Math.max(L(x.desc, 46), L(x.parts, 26), L(x.who, 15), L(x.note, 16), 1);
+}
+function MHPaginate(rows) {
+  const BUDGET = 560, LINE = 15, PAD = 10, MINH = 27;
+  const pages = [];
+  let cur = [], used = 0;
+  rows.forEach(x => {
+    const h = Math.max(MINH, MHEstLines(x) * LINE + PAD);
+    if (cur.length && used + h > BUDGET) { pages.push({ rows: cur, used }); cur = []; used = 0; }
+    cur.push(x); used += h;
+  });
+  if (cur.length || !pages.length) pages.push({ rows: cur, used });
+  return pages.map(p => ({ rows: p.rows, blank: Math.max(0, Math.floor((BUDGET - p.used) / MINH)) }));
+}
+function MHLedgerPageHtml(pg) {
   const esc = (t) => String(t === undefined || t === null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const cut = (t, n) => { const x = String(t || ''); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
   const m = pg.m, bd = '1px solid #222';
-  const cell = (inner, w, extra) => '<td style="border:' + bd.slice(0, 0) + bd + ';padding:0 5px;height:27px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11.5px;' + (w ? 'width:' + w + 'px;' : '') + (extra || '') + '">' + inner + '</td>';
+  const W = [78, 62, 62, 110, 310, 190, 50, 50, 135];
+  const cell = (inner, extra) => '<td style="border:' + bd + ';padding:3px 5px;min-height:27px;font-size:11px;line-height:15px;word-break:break-word;overflow-wrap:anywhere;vertical-align:top;' + (extra || '') + '">' + inner + '</td>';
   const head = (t, extra) => '<th ' + (extra || '') + ' style="border:' + bd + ';padding:3px 4px;font-size:12px;font-weight:700;text-align:center">' + t + '</th>';
+  const ck = 'text-align:center;font-weight:700;vertical-align:middle;';
   let body = '';
-  for (let i = 0; i < PER; i++) {
-    const x = pg.rows[i];
+  pg.rows.forEach(x => {
     body += '<tr>' +
-      cell(x ? esc(MHDate(x.date)) : '', 86) +
-      cell(x && x.kind === 'repair' ? '✓' : '', 70, 'text-align:center;font-weight:700') +
-      cell(x && x.kind === 'pm' ? '✓' : '', 70, 'text-align:center;font-weight:700') +
-      cell(x ? esc(cut(x.who, 18)) : '', 110) +
-      cell(x ? esc(cut(x.desc, 78)) : '', 330) +
-      cell(x ? esc(cut(x.parts, 40)) : '', 170) +
-      cell(x && x.ok ? '✓' : '', 52, 'text-align:center;font-weight:700') +
-      cell(x && !x.ok ? '✓' : '', 52, 'text-align:center;font-weight:700') +
-      cell(x ? esc(cut(x.note, 16)) : '', 100) +
+      cell(esc(MHDate(x.date))) +
+      cell(x.kind === 'repair' ? '✓' : '', ck) +
+      cell(x.kind === 'pm' ? '✓' : '', ck) +
+      cell(esc(x.who)) +
+      cell(esc(x.desc)) +
+      cell(esc(x.parts)) +
+      cell(x.ok ? '✓' : '', ck) +
+      cell(!x.ok ? '✓' : '', ck) +
+      cell(esc(x.note)) +
       '</tr>';
-  }
-  return '<div style="width:1123px;height:794px;box-sizing:border-box;padding:26px 38px;background:#fff;color:#111;font-family:Sarabun,\'Noto Sans Thai\',sans-serif;">' +
+  });
+  for (let i = 0; i < pg.blank; i++) body += '<tr>' + W.map(() => cell('&nbsp;', 'height:21px;')).join('') + '</tr>';
+  return '<div style="width:1123px;height:794px;box-sizing:border-box;padding:26px 38px;background:#fff;color:#111;font-family:Sarabun,\'Noto Sans Thai\',sans-serif;overflow:hidden">' +
     '<div style="display:flex;justify-content:space-between;font-size:11px;line-height:1.3"><div><b>บริษัท อินดัสเทรียล ฟู้ด ซัพพลาย จำกัด</b><br/>INDUSTRIAL FOODS SUPPLY CO.,LTD</div><div>EN-Rec.105-6</div></div>' +
     '<div style="text-align:center;font-size:20px;font-weight:800;text-decoration:underline;margin:2px 0 8px">ประวัติเครื่องจักร</div>' +
     '<div style="font-size:13px;margin-bottom:3px">ชื่อเครื่องจักร <b>' + esc(m.name || '') + '</b> &nbsp;&nbsp;&nbsp; รหัส <b>' + esc(m.id) + '</b></div>' +
     '<div style="font-size:13px;margin-bottom:8px">สถานที่ตั้ง <b>' + esc((m.area || '') + (m.location ? ' · ' + m.location : '')) + '</b>' + (pg.n > 1 ? ' &nbsp;&nbsp; (หน้า ' + pg.p + '/' + pg.n + ')' : '') + '</div>' +
-    '<table style="width:100%;border-collapse:collapse;table-layout:fixed">' +
+    '<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup>' + W.map(w => '<col style="width:' + w + 'px">').join('') + '</colgroup>' +
     '<thead><tr>' + head('วันที่/เดือน/ปี', 'rowspan="2"') + head('รายการซ่อมบำรุง', 'colspan="2"') + head('ผู้ปฏิบัติงาน', 'rowspan="2"') + head('อาการ / สาเหตุที่ผิดปกติ', 'rowspan="2"') + head('อะไหล่ที่เปลี่ยนหรือแก้ไข', 'rowspan="2"') + head('ผลการทำงาน', 'colspan="2"') + head('หมายเหตุ', 'rowspan="2"') + '</tr>' +
     '<tr>' + head('ซ่อมบำรุง') + head('บำรุงรักษา') + head('ปกติ') + head('ไม่ปกติ') + '</tr></thead>' +
     '<tbody>' + body + '</tbody></table></div>';
@@ -469,11 +487,10 @@ async function MHExportPDF(db, machineIds, title, fileName) {
   const set = machineIds ? new Set(machineIds) : null;
   const machines = (db.machines || []).filter(m => !set || set.has(m.id)).map(m => ({ m, rows: MHLedgerRows(db, m.id) })).filter(x => x.rows.length);
   if (!machines.length) { toast('warning', 'ไม่มีข้อมูลประวัติให้ส่งออก'); return; }
-  const PER = 22;
   const pages = [];
   machines.forEach(({ m, rows }) => {
-    const n = Math.max(1, Math.ceil(rows.length / PER));
-    for (let i = 0; i < n; i++) pages.push({ m, rows: rows.slice(i * PER, (i + 1) * PER), p: i + 1, n });
+    const ps = MHPaginate(rows);
+    ps.forEach((p, i) => pages.push({ m, rows: p.rows, blank: p.blank, p: i + 1, n: ps.length }));
   });
   const wrap = document.createElement('div');
   wrap.style.cssText = 'position:fixed;left:-20000px;top:0;';
@@ -483,7 +500,7 @@ async function MHExportPDF(db, machineIds, title, fileName) {
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
     for (let i = 0; i < pages.length; i++) {
-      wrap.innerHTML = MHLedgerPageHtml(pages[i], PER);
+      wrap.innerHTML = MHLedgerPageHtml(pages[i]);
       const canvas = await window.html2canvas(wrap.firstChild, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
       if (i > 0) pdf.addPage();
       pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, 210);
