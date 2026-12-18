@@ -237,6 +237,8 @@ function MachineHistoryDetail({ machine, db, onBack }) {
               </div>
             )}
 
+            {tab === 'repairs' && <MHLedgerTable machine={machine} rows={MHLedgerRows(db, machine.id)} />}
+
             {tab === 'repairs' && (
               repairs.length === 0 ? <Empty icon="wrench" title="ยังไม่มีงานแจ้งซ่อม" /> : (
                 <div className="flex flex-col gap-3">
@@ -340,7 +342,7 @@ function MHRows(db, machineIds) {
   return (db.repairRequests || [])
     .filter(r => r && (!set || set.has(r.machineId)))
     .slice()
-    .sort((a, b) => String(a.machineId).localeCompare(String(b.machineId)) || String(b.date || '').localeCompare(String(a.date || '')))
+    .sort((a, b) => String(a.machineId).localeCompare(String(b.machineId)) || String(a.date || '').localeCompare(String(b.date || '')))
     .map(r => ({ r, h: hist.find(x => x.requestId === r.id) || {} }));
 }
 function MHExportExcel(db, machineIds, fileName) {
@@ -360,49 +362,131 @@ function MHExportExcel(db, machineIds, fileName) {
   window.XLSX.writeFile(wb, fileName + '.xlsx');
   toast('success', 'ดาวน์โหลด Excel แล้ว');
 }
+// ===== ฟอร์ม EN-Rec.105-6 : ประวัติเครื่องจักร (เรียงตามวันที่ เก่า → ใหม่) =====
+function MHDate(d) {
+  if (!d) return '';
+  const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(d);
+  return m[3] + '/' + m[2] + '/' + String((parseInt(m[1], 10) + 543) % 100).padStart(2, '0');
+}
+function MHLedgerRows(db, machineId) {
+  const out = [];
+  const reqs = db.repairRequests || [];
+  (db.repairHistory || []).filter(h => h.machineId === machineId).forEach(h => {
+    const r = reqs.find(x => x.id === h.requestId) || {};
+    const parts = [];
+    if (r.symptom) parts.push('อาการ: ' + r.symptom);
+    if (h.cause) parts.push('สาเหตุ: ' + h.cause);
+    if (h.solution) parts.push('แก้ไข: ' + String(h.solution).replace(/\n+/g, ' '));
+    out.push({ date: h.endDate || h.startDate || r.date || '', kind: 'repair', who: h.technician || r.assignee || '', desc: parts.join(' / '), parts: h.parts || '', ok: !h.afterStatus || h.afterStatus === 'ใช้งานได้', note: r.id || '' });
+  });
+  (db.pmRecords || []).filter(p => p.machineId === machineId).forEach(p => {
+    out.push({ date: p.doneDate || '', kind: 'pm', who: p.doneBy || '', desc: 'PM: ' + (p.item || ''), parts: '', ok: true, note: p.note || '' });
+  });
+  return out.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+}
+function MHLedgerTable({ machine, rows }) {
+  const bd = '1px solid rgba(255,255,255,0.28)';
+  const th = { border: bd, padding: '6px 8px', textAlign: 'center', fontWeight: 700, fontSize: '0.8rem' };
+  const td = { border: bd, padding: '6px 8px', fontSize: '0.82rem', verticalAlign: 'top' };
+  const tick = (on) => on ? '✓' : '';
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ fontWeight: 800, textAlign: 'center', fontSize: '1.05rem', marginBottom: 6 }}>ประวัติเครื่องจักร <span style={{ fontSize: '0.7rem', fontWeight: 400, opacity: .6 }}>EN-Rec.105-6</span></div>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '0.85rem', marginBottom: 8 }}>
+        <span>ชื่อเครื่องจักร <b>{machine.name || ''}</b></span><span>รหัส <b>{machine.id}</b></span><span>สถานที่ตั้ง <b>{machine.area || ''}{machine.location ? ' · ' + machine.location : ''}</b></span>
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 760 }}>
+          <thead>
+            <tr>
+              <th style={th} rowSpan={2}>วันที่/เดือน/ปี</th>
+              <th style={th} colSpan={2}>รายการซ่อมบำรุง</th>
+              <th style={th} rowSpan={2}>ผู้ปฏิบัติงาน</th>
+              <th style={th} rowSpan={2}>อาการ / สาเหตุที่ผิดปกติ</th>
+              <th style={th} rowSpan={2}>อะไหล่ที่เปลี่ยนหรือแก้ไข</th>
+              <th style={th} colSpan={2}>ผลการทำงาน</th>
+              <th style={th} rowSpan={2}>หมายเหตุ</th>
+            </tr>
+            <tr>
+              <th style={th}>ซ่อมบำรุง</th><th style={th}>บำรุงรักษา</th><th style={th}>ปกติ</th><th style={th}>ไม่ปกติ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && <tr><td style={{ ...td, textAlign: 'center', opacity: .7 }} colSpan={9}>ยังไม่มีประวัติ</td></tr>}
+            {rows.map((x, i) => (
+              <tr key={i}>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>{MHDate(x.date)}</td>
+                <td style={{ ...td, textAlign: 'center' }}>{tick(x.kind === 'repair')}</td>
+                <td style={{ ...td, textAlign: 'center' }}>{tick(x.kind === 'pm')}</td>
+                <td style={td}>{x.who}</td>
+                <td style={td}>{x.desc}</td>
+                <td style={td}>{x.parts || '-'}</td>
+                <td style={{ ...td, textAlign: 'center' }}>{tick(x.ok)}</td>
+                <td style={{ ...td, textAlign: 'center' }}>{tick(!x.ok)}</td>
+                <td style={td}>{x.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+function MHLedgerPageHtml(pg, PER) {
+  const esc = (t) => String(t === undefined || t === null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cut = (t, n) => { const x = String(t || ''); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
+  const m = pg.m, bd = '1px solid #222';
+  const cell = (inner, w, extra) => '<td style="border:' + bd.slice(0, 0) + bd + ';padding:0 5px;height:27px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11.5px;' + (w ? 'width:' + w + 'px;' : '') + (extra || '') + '">' + inner + '</td>';
+  const head = (t, extra) => '<th ' + (extra || '') + ' style="border:' + bd + ';padding:3px 4px;font-size:12px;font-weight:700;text-align:center">' + t + '</th>';
+  let body = '';
+  for (let i = 0; i < PER; i++) {
+    const x = pg.rows[i];
+    body += '<tr>' +
+      cell(x ? esc(MHDate(x.date)) : '', 86) +
+      cell(x && x.kind === 'repair' ? '✓' : '', 70, 'text-align:center;font-weight:700') +
+      cell(x && x.kind === 'pm' ? '✓' : '', 70, 'text-align:center;font-weight:700') +
+      cell(x ? esc(cut(x.who, 18)) : '', 110) +
+      cell(x ? esc(cut(x.desc, 78)) : '', 330) +
+      cell(x ? esc(cut(x.parts, 40)) : '', 170) +
+      cell(x && x.ok ? '✓' : '', 52, 'text-align:center;font-weight:700') +
+      cell(x && !x.ok ? '✓' : '', 52, 'text-align:center;font-weight:700') +
+      cell(x ? esc(cut(x.note, 16)) : '', 100) +
+      '</tr>';
+  }
+  return '<div style="width:1123px;height:794px;box-sizing:border-box;padding:26px 38px;background:#fff;color:#111;font-family:Sarabun,\'Noto Sans Thai\',sans-serif;">' +
+    '<div style="display:flex;justify-content:space-between;font-size:11px;line-height:1.3"><div><b>บริษัท อินดัสเทรียล ฟู้ด ซัพพลาย จำกัด</b><br/>INDUSTRIAL FOODS SUPPLY CO.,LTD</div><div>EN-Rec.105-6</div></div>' +
+    '<div style="text-align:center;font-size:20px;font-weight:800;text-decoration:underline;margin:2px 0 8px">ประวัติเครื่องจักร</div>' +
+    '<div style="font-size:13px;margin-bottom:3px">ชื่อเครื่องจักร <b>' + esc(m.name || '') + '</b> &nbsp;&nbsp;&nbsp; รหัส <b>' + esc(m.id) + '</b></div>' +
+    '<div style="font-size:13px;margin-bottom:8px">สถานที่ตั้ง <b>' + esc((m.area || '') + (m.location ? ' · ' + m.location : '')) + '</b>' + (pg.n > 1 ? ' &nbsp;&nbsp; (หน้า ' + pg.p + '/' + pg.n + ')' : '') + '</div>' +
+    '<table style="width:100%;border-collapse:collapse;table-layout:fixed">' +
+    '<thead><tr>' + head('วันที่/เดือน/ปี', 'rowspan="2"') + head('รายการซ่อมบำรุง', 'colspan="2"') + head('ผู้ปฏิบัติงาน', 'rowspan="2"') + head('อาการ / สาเหตุที่ผิดปกติ', 'rowspan="2"') + head('อะไหล่ที่เปลี่ยนหรือแก้ไข', 'rowspan="2"') + head('ผลการทำงาน', 'colspan="2"') + head('หมายเหตุ', 'rowspan="2"') + '</tr>' +
+    '<tr>' + head('ซ่อมบำรุง') + head('บำรุงรักษา') + head('ปกติ') + head('ไม่ปกติ') + '</tr></thead>' +
+    '<tbody>' + body + '</tbody></table></div>';
+}
 async function MHExportPDF(db, machineIds, title, fileName) {
   if (!window.html2canvas || !window.jspdf) { toast('error', 'ไลบรารี PDF ไม่พร้อม'); return; }
-  const rows = MHRows(db, machineIds);
-  if (!rows.length) { toast('warning', 'ไม่มีข้อมูลการซ่อมให้ส่งออก'); return; }
-  const cols = MHColumns();
-  const esc = (t) => String(t === undefined || t === null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\n/g, '<br/>');
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111;font-family:Sarabun,"Noto Sans Thai",sans-serif;font-size:13px;line-height:1.45;';
-  let html = '<div style="padding:24px 28px 8px"><div style="font-size:20px;font-weight:700">' + esc(title) + '</div><div style="color:#555">พิมพ์เมื่อ ' + esc(new Date().toLocaleString('th-TH')) + ' · ทั้งหมด ' + rows.length + ' ใบงาน</div></div>';
-  let lastMachine = null;
-  rows.forEach(({ r, h }) => {
-    let block = '<div style="padding:6px 28px">';
-    if (r.machineId !== lastMachine) {
-      block += '<div style="margin-top:8px;padding:6px 10px;background:#e8f0fe;border-left:4px solid #2a5bd7;font-weight:700">' + esc(r.machineId) + ' · ' + esc(r.machineName) + ' (' + esc(r.area) + ')</div>';
-      lastMachine = r.machineId;
-    }
-    block += '<table style="width:100%;border-collapse:collapse;margin-top:6px"><tr><td colspan="2" style="background:#f3f4f6;padding:4px 8px;font-weight:700;border:1px solid #d1d5db">ใบงาน ' + esc(r.id) + ' · ' + esc(r.date || '') + ' · ' + esc(r.status || '') + '</td></tr>';
-    cols.forEach(([label, fn]) => {
-      if (label === 'รหัสเครื่องจักร' || label === 'ชื่อเครื่องจักร' || label === 'พื้นที่' || label === 'ใบงาน') return;
-      const val = fn(r, h);
-      if (val === undefined || val === null || val === '') return;
-      block += '<tr><td style="width:170px;padding:3px 8px;border:1px solid #e5e7eb;color:#444;vertical-align:top">' + esc(label) + '</td><td style="padding:3px 8px;border:1px solid #e5e7eb;vertical-align:top">' + esc(val) + '</td></tr>';
-    });
-    block += '</table></div>';
-    html += block;
+  const set = machineIds ? new Set(machineIds) : null;
+  const machines = (db.machines || []).filter(m => !set || set.has(m.id)).map(m => ({ m, rows: MHLedgerRows(db, m.id) })).filter(x => x.rows.length);
+  if (!machines.length) { toast('warning', 'ไม่มีข้อมูลประวัติให้ส่งออก'); return; }
+  const PER = 22;
+  const pages = [];
+  machines.forEach(({ m, rows }) => {
+    const n = Math.max(1, Math.ceil(rows.length / PER));
+    for (let i = 0; i < n; i++) pages.push({ m, rows: rows.slice(i * PER, (i + 1) * PER), p: i + 1, n });
   });
-  wrap.innerHTML = html;
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;left:-20000px;top:0;';
   document.body.appendChild(wrap);
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-    const pageW = 210, pageH = 297, margin = 8, w = pageW - margin * 2;
-    let y = margin;
-    for (const el of Array.from(wrap.children)) {
-      const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
-      let h = canvas.height * w / canvas.width;
-      let ww = w;
-      const maxH = pageH - margin * 2;
-      if (h > maxH) { ww = w * maxH / h; h = maxH; }
-      if (y + h > pageH - margin && y > margin) { pdf.addPage(); y = margin; }
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', margin, y, ww, h);
-      y += h;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+    for (let i = 0; i < pages.length; i++) {
+      wrap.innerHTML = MHLedgerPageHtml(pages[i], PER);
+      const canvas = await window.html2canvas(wrap.firstChild, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+      if (i > 0) pdf.addPage();
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, 210);
     }
     pdf.save(fileName + '.pdf');
     toast('success', 'ดาวน์โหลด PDF แล้ว');
