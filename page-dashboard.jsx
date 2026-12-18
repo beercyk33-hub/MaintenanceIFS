@@ -9,7 +9,7 @@ function PageDashboard({ db, setDb, nav, currentUser, requestLogin }) {
   const counts = React.useMemo(() => {
     const c = { total: requests.length, wait: 0, doing: 0, done: 0, parts: 0, cancel: 0 };
     for (const r of requests) {
-      if (['รอมอบหมาย', 'รอประเมิน', 'รออนุมัติ', 'ถูกปฏิเสธ', 'รอรับงาน'].includes(r.status)) c.wait++;
+      if (['รอมอบหมาย', 'รอประเมิน', 'รออนุมัติ', 'ถูกปฏิเสธ', 'รอรับงาน', 'รอตรวจรับงาน'].includes(r.status)) c.wait++;
       else if (r.status === 'กำลังดำเนินการ') c.doing++;
       else if (r.status === 'ซ่อมเสร็จ') c.done++;
       else if (r.status === 'รออะไหล่') c.parts++;
@@ -213,7 +213,7 @@ function DashboardDetailList({ type, db, onBack }) {
       { label: 'สถานะ', key: 'status' },
     ] : [];
   } else if (type === 'wait') {
-    data = db.repairRequests.filter(r => ['รอมอบหมาย', 'รอประเมิน', 'รออนุมัติ', 'ถูกปฏิเสธ', 'รอรับงาน'].includes(r.status));
+    data = db.repairRequests.filter(r => ['รอมอบหมาย', 'รอประเมิน', 'รออนุมัติ', 'ถูกปฏิเสธ', 'รอรับงาน', 'รอตรวจรับงาน'].includes(r.status));
     title = 'งานแจ้งซ่อม - รอดำเนินการ';
     columns = [
       { label: 'ใบงาน', key: 'id' },
