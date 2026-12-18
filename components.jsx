@@ -125,9 +125,12 @@ const URGENCY_COLORS = {
   'เร่งด่วน': 'bad', 'ไม่เร่งด่วน': 'muted',
 };
 
+// ชื่อที่แสดงของสถานะ (ค่าที่เก็บในข้อมูลไม่เปลี่ยน)
+const STATUS_LABELS = { 'รอประเมิน': 'รอช่างประเมินหน้างาน' };
+window.statusLabel = (v) => STATUS_LABELS[v] || v;
 const StatusTag = ({ value, colorMap = STATUS_COLORS }) => {
   const c = colorMap[value] || 'muted';
-  return <span className={'tag tag-' + c}>{value}</span>;
+  return <span className={'tag tag-' + c}>{STATUS_LABELS[value] || value}</span>;
 };
 
 // ---------- Detail Field ----------
