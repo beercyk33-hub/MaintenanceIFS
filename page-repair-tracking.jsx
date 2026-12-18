@@ -85,7 +85,18 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     const slots = window.acceptSlots(currentUser, r);
     if (!slots.length) { toast('warning', 'คุณไม่มีสิทธิ์ตรวจรับงานนี้ หรือตรวจรับไปแล้ว'); return; }
     const esc = (t) => String(t == null ? '' : t).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
-    const pick = () => ({ slot: (document.getElementById('acc-slot') || {}).value || slots[0].key, note: ((document.getElementById('acc-note') || {}).value || '').trim() });
+    const hasRep = slots.some(x => x.key === 'reporter');
+    const pick = () => {
+      const slot = (document.getElementById('acc-slot') || {}).value || slots[0].key;
+      const g = (id) => !!(document.getElementById(id) || {}).checked;
+      return { slot, note: ((document.getElementById('acc-note') || {}).value || '').trim(),
+        checks: slot === 'reporter' ? { clean: g('acc-c1'), noTools: g('acc-c2'), normal: g('acc-c3'), other: ((document.getElementById('acc-c4') || {}).value || '').trim() } : null };
+    };
+    const checkHtml = hasRep ? '<div style="margin-top:10px;padding:8px 10px;border:1px solid rgba(255,255,255,.2);border-radius:8px;font-size:0.88rem"><b>การตรวจรับงาน (ผู้แจ้ง / เจ้าของพื้นที่)</b>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="acc-c1" style="width:18px;height:18px"> พื้นที่สะอาด</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" id="acc-c2" style="width:18px;height:18px"> ไม่มีเครื่องมือตกค้าง</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" id="acc-c3" style="width:18px;height:18px"> เครื่องจักร/อุปกรณ์ใช้งานได้ปกติ</label>' +
+      '<div style="margin-top:6px">อื่นๆ <input id="acc-c4" class="swal2-input" style="margin:4px 0 0;width:100%;height:2.2em;font-size:0.9rem" placeholder="ระบุ (ถ้ามี)"></div></div>' : '';
     const arr = (x) => Array.isArray(x) ? x.join(', ') : x;
     const dt = (x) => { if (!x) return ''; const d = new Date(x); return isNaN(d) ? String(x) : d.toLocaleString('th-TH'); };
     const rows = [
@@ -101,10 +112,10 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
       title: 'ตรวจรับงาน ' + r.id, width: 640,
       html: '<div style="text-align:left;font-size:0.9rem"><b>' + esc(r.machineId + ' ' + (r.machineName || '')) + ' — ช่างซ่อมเสร็จแล้ว กรุณาตรวจรับงาน</b>' +
         (slots.length > 1 ? '<div style="margin-top:8px">ตรวจรับในนาม</div><select id="acc-slot" class="swal2-select" style="margin:4px 0;width:100%">' + slots.map(x => '<option value="' + x.key + '">' + x.label + '</option>').join('') + '</select>' : '') +
-        '</div><textarea id="acc-note" class="swal2-textarea" placeholder="หมายเหตุ (ถ้าไม่ผ่านต้องระบุเหตุผล)"></textarea>',
+        '</div>' + checkHtml + '<textarea id="acc-note" class="swal2-textarea" placeholder="หมายเหตุ (ถ้าไม่ผ่านต้องระบุเหตุผล)"></textarea>',
       showDenyButton: true, showCancelButton: true,
       confirmButtonText: 'ผ่าน — ตรวจรับงาน', denyButtonText: 'ไม่ผ่าน — ส่งกลับให้ช่าง', cancelButtonText: 'ปิด',
-      preConfirm: () => pick(),
+      preConfirm: () => { const p = pick(); if (p.checks && !(p.checks.clean && p.checks.noTools && p.checks.normal)) { window.Swal.showValidationMessage('กรุณาติ๊กตรวจรับให้ครบ: พื้นที่สะอาด / ไม่มีเครื่องมือตกค้าง / ใช้งานได้ปกติ (ถ้าไม่ผ่านให้กด ไม่ผ่าน)'); return false; } return p; },
       preDeny: () => { const p = pick(); if (!p.note) { window.Swal.showValidationMessage('กรุณาระบุเหตุผลที่ไม่ผ่าน'); return false; } return p; },
     });
     if (!res.isConfirmed && !res.isDenied) return;
@@ -112,7 +123,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     const val = res.value;
     setDb(prev => ({
       ...prev,
-      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.applyAcceptance(x, val.slot, ok, val.note, currentUser) : x),
+      repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.applyAcceptance(x, val.slot, ok, val.note, currentUser, ok ? val.checks : null) : x),
     }));
     setDetail(null);
     toast(ok ? 'success' : 'warning', ok ? 'ตรวจรับงาน ' + r.id + ' แล้ว' : 'ส่ง ' + r.id + ' กลับให้ช่างแก้ไข');
