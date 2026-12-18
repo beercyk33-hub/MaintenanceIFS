@@ -1,6 +1,8 @@
 // บำรุงรักษาตามวาระ PM — page-pm.jsx
 const PM_FREQ = { 'รายวัน': 1, 'รายสัปดาห์': 7, 'รายเดือน': 30, 'ราย 3 เดือน': 90, 'ราย 6 เดือน': 180, 'รายปี': 365 };
 
+function topicsOf(p) { return (p.topics && p.topics.length) ? p.topics : [p.item || '']; }
+
 function computeStatus(p) {
   if (!p.nextDate) return 'ยังไม่ถึงกำหนด';
   const d = daysBetween(p.nextDate, today());
@@ -66,7 +68,7 @@ function PagePM({ db, setDb, nav }) {
         </div>
         <div style="grid-column:1/-1"><label class="swl-l">หัวข้อ PM *</label>
           <div id="pm-topics"></div>
-          ${existing ? '' : '<button type="button" id="pm-addtopic" style="margin:.3rem 0 0 .25rem;padding:.35rem .8rem;border-radius:.6rem;border:1px dashed rgba(56,224,255,.6);background:transparent;color:#38e0ff;font-weight:600;font-size:.8rem;cursor:pointer">+ เพิ่มหัวข้อ PM</button>'}
+          ${'<button type="button" id="pm-addtopic" style="margin:.3rem 0 0 .25rem;padding:.35rem .8rem;border-radius:.6rem;border:1px dashed rgba(56,224,255,.6);background:transparent;color:#38e0ff;font-weight:600;font-size:.8rem;cursor:pointer">+ เพิ่มหัวข้อ PM</button>'}
         </div>
         <div><label class="swl-l">ความถี่</label>
           <select id="pm-freq" class="swal2-select">${freqOpts}</select></div>
@@ -116,10 +118,10 @@ function PagePM({ db, setDb, nav }) {
           const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:.4rem;align-items:center';
           const inp = document.createElement('input'); inp.className = 'swal2-input pm-item'; inp.placeholder = 'เช่น ตรวจเช็คสายพาน, หยอดจาระบี'; inp.value = v || '';
           d.appendChild(inp);
-          if (!existing) { const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.style.cssText = 'border:0;background:transparent;color:#ff7a8a;font-size:1rem;cursor:pointer;padding:0 .4rem'; x.onclick = () => { if (box.children.length > 1) d.remove(); else inp.value = ''; }; d.appendChild(x); }
+          { const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.style.cssText = 'border:0;background:transparent;color:#ff7a8a;font-size:1rem;cursor:pointer;padding:0 .4rem'; x.onclick = () => { if (box.children.length > 1) d.remove(); else inp.value = ''; }; d.appendChild(x); }
           box.appendChild(d); return inp;
         };
-        addRow(existing?.item || '');
+        (existing?.topics?.length ? existing.topics : [existing?.item || '']).forEach(t => addRow(t));
         const ab = document.getElementById('pm-addtopic'); if (ab) ab.onclick = () => addRow('').focus();
       },
       preConfirm: () => {
@@ -136,7 +138,7 @@ function PagePM({ db, setDb, nav }) {
           nextDate = d.toISOString().slice(0, 10);
         }
         return {
-          machineId, machineName, item, items, frequency,
+          machineId, machineName, item: items.join(' / '), items, frequency,
           lastDate, nextDate,
           assignee: document.getElementById('pm-assignee').value,
         };
@@ -145,11 +147,11 @@ function PagePM({ db, setDb, nav }) {
     if (!r.isConfirmed) return;
     setDb(prev => {
       let pmPlans;
-      if (existing) { const { items: _it, ...rv } = r.value; pmPlans = prev.pmPlans.map(p => p.id === existing.id ? { ...p, ...rv } : p); }
-      else { const { items: its, ...rv } = r.value; pmPlans = [...prev.pmPlans, ...its.map((it, i) => ({ id: 'PM-' + (Date.now() + i).toString().slice(-6), status: 'รอตรวจสอบ', ...rv, item: it }))]; }
+      if (existing) { const { items: _it, ...rv } = r.value; pmPlans = prev.pmPlans.map(p => p.id === existing.id ? { ...p, ...rv, topics: _it } : p); }
+      else { const { items: its, ...rv } = r.value; pmPlans = [...prev.pmPlans, { id: 'PM-' + Date.now().toString().slice(-6), status: 'รอตรวจสอบ', ...rv, topics: its }]; }
       return { ...prev, pmPlans };
     });
-    toast('success', existing ? 'บันทึกการแก้ไข' : ('เพิ่มรายการ PM เรียบร้อย' + (r.value.items.length > 1 ? ' ' + r.value.items.length + ' หัวข้อ' : '')));
+    toast('success', existing ? 'บันทึกการแก้ไข' : ('เพิ่มรายการ PM เรียบร้อย' + (' (' + r.value.items.length + ' หัวข้อ)')));
   };
 
   const recordPM = async (p) => {
@@ -158,7 +160,10 @@ function PagePM({ db, setDb, nav }) {
       title: 'บันทึกผลการทำ PM',
       html: `
         <div style="text-align:left">
-          <div class="font-semibold" style="font-size:.95rem;margin-bottom:.5rem">${p.machineId} · ${p.item}</div>
+          <div class="font-semibold" style="font-size:.95rem;margin-bottom:.5rem">${p.machineId} · ${p.machineName}</div>
+          <label class="swl-l">หัวข้อ PM (ติ๊กรายการที่ทำแล้ว)</label>
+          <div id="pm-checks" style="display:flex;flex-direction:column;gap:.35rem;margin:.2rem 0 .3rem .25rem">${topicsOf(p).map((t, i) => '<label style="display:flex;gap:.55rem;align-items:flex-start;cursor:pointer;font-size:.92rem"><input type="checkbox" class="pm-chk" data-i="' + i + '" style="width:20px;height:20px;margin-top:2px;flex:none"/><span>' + String(t).replace(/</g,'&lt;') + '</span></label>').join('')}</div>
+          <button type="button" id="pm-all" style="margin:0 0 .3rem .25rem;padding:.25rem .7rem;border-radius:.6rem;border:1px solid rgba(56,224,255,.5);background:transparent;color:#38e0ff;font-size:.78rem;cursor:pointer">ติ๊กทั้งหมด</button>
           <label class="swl-l">วันที่ทำ PM</label>
           <input id="pm-done" type="date" class="swal2-input" value="${today()}"/>
           <label class="swl-l">ผู้ดำเนินการ</label>
@@ -170,26 +175,29 @@ function PagePM({ db, setDb, nav }) {
         .swal2-input,.swal2-select,.swal2-textarea{margin:.15rem 0!important;width:100%!important;max-width:100%!important;}</style>`,
       showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
       focusConfirm: false,
+      didOpen: () => { document.getElementById('pm-all').onclick = () => document.querySelectorAll('.pm-chk').forEach(c => { c.checked = true; }); },
       preConfirm: () => ({
+        checks: topicsOf(p).map((t, i) => ({ name: t, ok: !!document.querySelector('.pm-chk[data-i="' + i + '"]')?.checked })),
         doneDate: document.getElementById('pm-done').value,
         doneBy: document.getElementById('pm-by').value,
         note: document.getElementById('pm-note').value.trim(),
       }),
     });
     if (!r.isConfirmed) return;
+    if (!r.value.checks.some(c => c.ok)) { toast('error', 'ติ๊กหัวข้อ PM ที่ทำอย่างน้อย 1 รายการ'); return; }
     const doneDate = r.value.doneDate;
     const nextD = new Date(doneDate); nextD.setDate(nextD.getDate() + (PM_FREQ[p.frequency] || 30));
     const nextDate = nextD.toISOString().slice(0, 10);
     const record = {
       id: 'PMR-' + Date.now().toString().slice(-6),
       pmId: p.id, machineId: p.machineId, machineName: p.machineName,
-      item: p.item, frequency: p.frequency,
+      item: p.item, checks: r.value.checks, frequency: p.frequency,
       doneDate, doneBy: r.value.doneBy, note: r.value.note,
     };
     setDb(prev => ({
       ...prev,
       pmRecords: [record, ...prev.pmRecords],
-      pmPlans: prev.pmPlans.map(x => x.id === p.id ? { ...x, lastDate: doneDate, nextDate, status: 'ดำเนินการแล้ว' } : x),
+      pmPlans: prev.pmPlans.map(x => x.id === p.id ? { ...x, lastDate: doneDate, nextDate, status: r.value.checks.every(c => c.ok) ? 'ดำเนินการแล้ว' : x.status } : x),
     }));
     toast('success', 'บันทึกผล PM เรียบร้อย');
   };
@@ -251,7 +259,7 @@ function PagePM({ db, setDb, nav }) {
                     <div className="font-semibold">{p.machineId}</div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>{p.machineName}</div>
                   </td>
-                  <td>{p.item}</td>
+                  <td>{topicsOf(p).length > 1 ? topicsOf(p).map((t, i) => <div key={i}>{i + 1}. {t}</div>) : p.item}</td>
                   <td><span className="tag">{p.frequency}</span></td>
                   <td className="num">{fmtDate(p.lastDate)}</td>
                   <td className="num">
