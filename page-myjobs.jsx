@@ -264,6 +264,11 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     if (!skipTools && toolCount(form) === 0) {
       toast('warning', 'กรุณาเลือกเครื่องมือ/อุปกรณ์ที่นำเข้าซ่อมอย่างน้อย 1 รายการ'); return;
     }
+    const solTxt = [form.solution, ...(form.solutionsExtra || [])].join(' ');
+    const hasParts = !!String(form.parts || '').trim() || (form.partsExtra || []).some(p => (p.name || '').trim());
+    if (/เปลี่ยน/.test(solTxt) && !hasParts) {
+      if (await confirmDialog('ยังไม่ได้ระบุอะไหล่', 'วิธีแก้ไขมีการเปลี่ยนอะไหล่ แต่ช่อง "อะไหล่ที่เปลี่ยน/ใช้" ยังว่างอยู่ — กด "กลับไปกรอกอะไหล่" เพื่อใส่ข้อมูล (จะแสดงในช่องอะไหล่ของประวัติเครื่องจักร) หรือกด ยกเลิก เพื่อปิดงานต่อโดยไม่ระบุอะไหล่', 'กลับไปกรอกอะไหล่')) return;
+    }
     const ok = await confirmDialog('ยืนยันปิดใบแจ้งซ่อม?', r.id + ' · ' + r.machineId + ' — ตรวจสอบข้อมูลทั้งหมดแล้ว และเปลี่ยนสถานะเป็น "รอตรวจรับงาน" (ผู้แจ้งซ่อม / QA / Safety ตรวจรับต่อ)', 'ยืนยันปิดใบแจ้งซ่อม');
     if (!ok) return;
     setSaving(true);
@@ -576,7 +581,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
             </div>
 
             <div style={{ gridColumn: '1/-1' }}>
-              <Field label="อะไหล่ที่ใช้">
+              <Field label="อะไหล่ที่เปลี่ยน/ใช้ (ถ้ามี กรอกที่นี่)">
                 <input className="input" value={f.parts} onChange={e => setF('parts', e.target.value)} placeholder="เช่น Bearing 6204 x 2" />
               </Field>
               {(f.partsExtra || []).map((p, i) => (
