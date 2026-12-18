@@ -386,6 +386,7 @@ function RepairDetail({ r, db }) {
         <TrackDetailField label="แผนกผู้แจ้ง" value={r.department || '-'} />
         <TrackDetailField label="ผู้รับผิดชอบงาน" value={r.assignee || 'ยังไม่มอบหมาย'} />
         {r.repairDecision && <TrackDetailField label="ช่างประเมินว่า" value={r.repairDecision} />}
+        {r.contractStatus && <TrackDetailField label="สถานะช่างภายนอก" value={r.contractStatus + (r.siteVisitDate ? ' · เข้าดูหน้างาน ' + fmtDate(r.siteVisitDate) : '')} />}
         {r.techMethods && r.techMethods.length > 0 && <TrackDetailField label="แนวทางการซ่อม" value={r.techMethods.join(', ') + (r.contractor ? ' (ผู้รับเหมา: ' + r.contractor + ')' : '')} />}
         {r.eta && <TrackDetailField label="คาดว่าจะแล้วเสร็จ" value={fmtDate(r.eta)} />}
       </div>
