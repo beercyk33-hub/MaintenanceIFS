@@ -650,11 +650,11 @@ function acceptSlots(user, r) {
 function startAcceptance(x) {
   return { ...x, status: 'รอตรวจรับงาน', closedAt: new Date().toISOString(), acceptance: emptyAcceptance(), acceptReject: null };
 }
-function applyAcceptance(r, key, ok, note, user) {
+function applyAcceptance(r, key, ok, note, user, checks) {
   const meta = ACCEPT_ROLES.find(x => x.key === key);
   const now = new Date().toISOString();
   if (!ok) return { ...r, status: 'กำลังดำเนินการ', acceptance: emptyAcceptance(), acceptReject: { by: meta.label, name: (user && user.name) || '', note: note || '', at: now } };
-  const acc = { ...(r.acceptance || emptyAcceptance()), [key]: { status: 'accepted', name: (user && user.name) || '', note: note || '', at: now } };
+  const acc = { ...(r.acceptance || emptyAcceptance()), [key]: { status: 'accepted', name: (user && user.name) || '', note: note || '', at: now, ...(checks ? { checks } : {}) } };
   const all = ACCEPT_ROLES.every(x => acc[x.key] && acc[x.key].status === 'accepted');
   return all ? { ...r, acceptance: acc, status: 'ซ่อมเสร็จ', completedAt: now } : { ...r, acceptance: acc };
 }
