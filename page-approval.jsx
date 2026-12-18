@@ -251,6 +251,8 @@ const ApprovalRequestSummary = ({ request: r }) => {
               <F label="ประเมินว่า">{r.repairDecision}</F>
               <F label="คาดว่าจะแล้วเสร็จ">{r.eta ? fmtDate(r.eta) : ''}</F>
               <F label="ผู้รับเหมา">{r.contractor}</F>
+              {r.contractStatus ? <F label="สถานะช่างภายนอก">{r.contractStatus}</F> : null}
+              {r.siteVisitDate ? <F label="เข้าดูหน้างาน">{fmtDate(r.siteVisitDate)}</F> : null}
             </div>
             <div><div style={lbl}>แนวทางการซ่อม</div><div style={{ marginTop: 4 }}>{(r.techMethods && r.techMethods.length) ? chips(r.techMethods) : '-'}</div></div>
             {r.techDetail && <div><div style={lbl}>รายละเอียด / ข้อสังเกตจากช่าง</div><div style={{ marginTop: 2 }}>{r.techDetail}</div></div>}
