@@ -17,7 +17,7 @@ const DBContext = React.createContext(null);
 const useDB = () => React.useContext(DBContext);
 
 // ช่างซ่อมบำรุงเห็นเฉพาะเมนูเหล่านี้ (รายการเครื่องจักร/ติดตามงานซ่อม ดูได้อย่างเดียว)
-const TECH_MENU = ['mywork', 'dashboard', 'machines', 'repair-track', 'history'];
+const TECH_MENU = ['mywork', 'dashboard', 'machines', 'repair-track', 'history', 'pm'];
 // ผู้แจ้งซ่อม (Reporter) เห็นเฉพาะเมนูเหล่านี้ และเห็นข้อมูลเฉพาะพื้นที่ของแผนกตัวเอง
 const REPORTER_MENU = ['repair-new', 'dashboard', 'history', 'repair-track', 'machines'];
 // แผนก -> พื้นที่ (area) ที่เห็นได้  (คืน null = ไม่รู้จักแผนก → ไม่จำกัด)
@@ -37,6 +37,20 @@ function deptAreas(dept) {
   return null;
 }
 window.deptAreas = deptAreas;
+// พื้นที่ที่ช่าง (Maintenance) รับผิดชอบ จากข้อมูลช่าง — ใช้จำกัดหน้า PM
+function techAreasOf(user, db) {
+  if (!user || user.role !== 'Maintenance') return null;
+  const first = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ)\s*/, '').trim().split(/\s+/)[0] || '';
+  const list = (db && db.technicians) || [];
+  const t = list.find(x => x && x.username && String(x.username).toLowerCase() === String(user.username || '').toLowerCase())
+    || list.find(x => x && first(x.name) && first(x.name) === first(user.name));
+  if (!t) return null;
+  const a = Array.isArray(t.areas) ? t.areas : String(t.areas || '').split(',').map(x => x.trim()).filter(Boolean);
+  if (!a.length) return null;
+  const up = a.map(x => String(x).toUpperCase().replace(/^SAF$/, 'SHE'));
+  const real = [...new Set((db.machines || []).map(m => m.area).filter(x => x && up.includes(String(x).toUpperCase())))];
+  return real.length ? real : null;
+}
 function reporterAreas(user, db) {
   if (!user || user.role !== 'Reporter') return null;
   let dept = user.department;
@@ -120,7 +134,7 @@ const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarColla
           <Icon name="plus" size={15} /> เขียนใบแจ้งซ่อม
         </button>
         )}
-        {(!currentUser || (currentUser.role !== 'Maintenance' && currentUser.role !== 'Reporter')) && (
+        {(!currentUser || currentUser.role !== 'Reporter') && (
         <button className="btn btn-sm" onClick={() => onNav('pm')}>
           <Icon name="calendar" size={15} /> บันทึก PM
         </button>
@@ -397,6 +411,8 @@ function App() {
   window.__engAdmin = !!currentUser && currentUser.role === 'Admin' && (() => { let d = currentUser.department; if (!d) { const uu = (db.users || []).find(x => x && x.username === currentUser.username); d = uu && uu.department; } return !d || /eng|วิศวกรรม|ซ่อมบำรุง/i.test(String(d)); })();
   const viewDb = scopeDb(db, repAreas);
   const props = { db: viewDb, setDb: setDbAndSave, nav: setRoute, conn, currentUser, requestLogin };
+  const techAr = route === 'pm' ? techAreasOf(currentUser, db) : null;
+  const pmProps = techAr ? { ...props, db: scopeDb(db, techAr) } : props;
   let page = null;
   switch (techBlocked ? 'mywork' : repBlocked ? 'repair-new' : route) {
     case 'dashboard':    page = <window.PageDashboard {...props} />; break;
@@ -404,7 +420,7 @@ function App() {
     case 'repair-new':   page = <window.PageRepairRequest {...props} />; break;
     case 'repair-track': page = <window.PageRepairTracking {...props} />; break;
     case 'repair-rec':   page = <window.PageMyJobs {...props} />; break; // เมนูบันทึกการซ่อมเดิมย้ายมาเป็น "ปิดใบแจ้งซ่อม" ในหน้างานที่ได้รับมอบหมาย
-    case 'pm':           page = <window.PagePM {...props} />; break;
+    case 'pm':           page = <window.PagePM {...pmProps} />; break;
     case 'history':      page = <window.PageMachineHistory {...props} />; break;
     case 'reports':      page = <window.PageReports {...props} />; break;
     case 'iot':          page = <window.PageIoT {...props} />; break;
