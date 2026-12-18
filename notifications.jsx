@@ -71,8 +71,8 @@
       const what = [r.machineId, r.machineName].filter(Boolean).join(' ');
       if (!p) {
         ev.push({
-          type: 'new', reqId: id, aud: { roles: ['Admin'], names: areaTechs(db, r.area), areas: [r.area] }, title: 'ใบแจ้งซ่อมใหม่ ' + id,
-          text: what + (r.symptom ? ' · ' + r.symptom : '') + (r.urgency ? ' (' + r.urgency + ')' : '') + ' · รอแอดมินมอบหมายช่าง',
+          type: 'new', reqId: id, aud: { roles: ['Admin'], names: r.assignee ? [r.assignee] : areaTechs(db, r.area), areas: [r.area] }, title: 'ใบแจ้งซ่อมใหม่ ' + id,
+          text: what + (r.symptom ? ' · ' + r.symptom : '') + (r.urgency ? ' (' + r.urgency + ')' : '') + (r.assignee ? ' · รอช่าง ' + r.assignee + ' ประเมินหน้างาน' : ' · รอแอดมินมอบหมายช่าง'),
         });
         continue;
       }
