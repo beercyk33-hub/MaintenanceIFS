@@ -172,6 +172,29 @@ function RepairFormSheet({ request, history, onClose }) {
   const cooRejected = slot('coo').status === 'rejected';
   const timeText = (d, t) => [d ? fmtN(d) : '', t || ''].filter(Boolean).join(' เวลา ');
 
+  // ---- แบบฟอร์ม EN-Rec.227-5 (เครื่องมือและอุปกรณ์ที่นำเข้าซ่อม) แนบท้าย ----
+  const tin = r.toolsIn || null;
+  const tItems = (tin && tin.items) || [];
+  const tExtra = (tin && tin.extra) || [];
+  const tFind = (nm) => tItems.find(x => x.name === nm);
+  const T_LEFT = ['ประแจเลื่อน 450mm.', 'ประแจเลื่อน 300 mm.', 'ประแจปากตาย No.6-24mm.', 'ประแจหกเหลี่ยม inch No.1/16" - 3/8"', 'ประแจหกเหลี่ยม mm. No. 1.5-10', 'ชุดไขควง', 'คีมล็อค', 'คีมตัดสายไฟ', 'คีมปากจิ้งจก', 'ชุดบล็อก No.10-24 mm.', 'ชุดดอกต๊าปเกลียว', 'ประแจปอนด์ 1/2"', 'คีมหนีบแหวนปากงอ 9"', 'คีมถ่างแหวน', 'บล็อกลม'];
+  const T_FRAG = ['หน้ากากเชื่อม', 'หน้ากากเจีย', 'หลอดไฟ', 'คลิปบอร์ด'];
+  const tb = '1px solid #222';
+  const tBox = (on) => <span style={{ display: 'inline-block', width: 13, height: 13, border: '1.5px solid #222', textAlign: 'center', lineHeight: '11px', fontSize: 11, fontWeight: 800 }}>{on ? '✓' : ''}</span>;
+  const tCell = (extra) => ({ border: tb, padding: '2px 5px', fontSize: 10.5, height: 21, ...(extra || {}) });
+  const tHead = (extra) => ({ border: tb, padding: '3px 5px', fontSize: 11.5, fontWeight: 800, textAlign: 'center', ...(extra || {}) });
+  const showTools = !!tin || closed || r.status === 'รอตรวจรับงาน';
+  const toolRows = (names) => names.map(nm => {
+    const it = tFind(nm);
+    return (
+      <tr key={nm}>
+        <td style={tCell()}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{tBox(!!it)}{nm}</span></td>
+        <td style={tCell({ textAlign: 'center', width: 60 })}>{it ? it.inQty : ''}</td>
+        <td style={tCell()}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{tBox(!!(it && it.outQty))}{nm}</span></td>
+        <td style={tCell({ textAlign: 'center', width: 60 })}>{it ? it.outQty : ''}</td>
+      </tr>
+    );
+  });
   const acc = r.acceptance || {};
   const accR = acc.reporter || {}, accQ = acc.qa || {}, accS = acc.safety || {};
   const accDone = (x) => x.status === 'accepted';
@@ -439,6 +462,81 @@ function RepairFormSheet({ request, history, onClose }) {
                   <PhotoGrid photos={closePhotos} />
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ================= แนบท้าย : EN-Rec.227-5 ================= */}
+          {showTools && (
+            <div style={{ minHeight: '297mm', boxSizing: 'border-box', padding: '10mm 10mm', fontSize: 11 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9.5, marginBottom: 4 }}>
+                <div><b>บริษัท อินดัสเทรียล ฟู้ด ซัพพลาย จำกัด</b><br />INDUSTRIAL FOODS SUPPLY CO.,LTD</div>
+                <div>EN-Rec.227-5</div>
+              </div>
+              <div style={{ textAlign: 'center', fontWeight: 800, fontSize: 14, marginBottom: 6 }}>แบบฟอร์มนำเครื่องมือและอุปกรณ์ที่นำเข้าซ่อม</div>
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 6, fontSize: 11 }}>
+                <span>วันที่ <b>{fmtN(r.date)}</b></span>
+                <span>พื้นที่ <b>{r.area || ''}</b></span>
+                <span>PM/ซ่อม <b>ซ่อม ({r.id})</b></span>
+                <span>ชื่อเครื่องจักร/อุปกรณ์ <b>{[r.machineId, r.machineName].filter(Boolean).join(' ')}</b></span>
+              </div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+                <thead>
+                  <tr>
+                    <th style={tHead()}>เครื่องมือที่นำเข้า</th><th style={tHead({ width: 60 })}>จำนวน</th>
+                    <th style={tHead()}>เครื่องมือนำออก</th><th style={tHead({ width: 60 })}>จำนวน</th>
+                  </tr>
+                </thead>
+                <tbody>{toolRows(T_LEFT)}</tbody>
+              </table>
+
+              <div style={{ textAlign: 'center', fontWeight: 700, margin: '8px 0 3px' }}>เครื่องมือและอุปกรณ์อื่นๆ</div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+                <thead>
+                  <tr>
+                    <th style={tHead({ width: 50 })}>ลำดับที่</th><th style={tHead()}>เครื่องมือที่นำเข้า</th><th style={tHead({ width: 60 })}>จำนวน</th>
+                    <th style={tHead()}>เครื่องมือนำออก</th><th style={tHead({ width: 60 })}>จำนวน</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: Math.max(4, tExtra.length) }).map((_, i) => {
+                    const x = tExtra[i];
+                    return (
+                      <tr key={i}>
+                        <td style={tCell({ textAlign: 'center' })}>{x ? i + 1 : ''}</td>
+                        <td style={tCell()}>{x ? x.name : ''}</td>
+                        <td style={tCell({ textAlign: 'center' })}>{x ? x.inQty : ''}</td>
+                        <td style={tCell()}>{x && x.outQty ? x.name : ''}</td>
+                        <td style={tCell({ textAlign: 'center' })}>{x ? x.outQty : ''}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              <div style={{ textAlign: 'center', fontWeight: 700, margin: '8px 0 3px' }}>อุปกรณ์ที่แตกหักได้ เครื่องแก้วและพลาสติกแข็ง</div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+                <thead>
+                  <tr>
+                    <th style={tHead()}>เครื่องมือที่นำเข้า</th><th style={tHead({ width: 60 })}>จำนวน</th>
+                    <th style={tHead()}>เครื่องมือนำออก</th><th style={tHead({ width: 60 })}>จำนวน</th>
+                  </tr>
+                </thead>
+                <tbody>{toolRows(T_FRAG)}</tbody>
+              </table>
+
+              <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', gap: 16, fontSize: 10.5 }}>
+                <div style={{ flex: 1 }}>
+                  <div>หมายเหตุ : ......................................................................................</div>
+                  <div style={{ marginTop: 18 }}>ผู้นำเข้า (ช่างซ่อมบำรุง) : <b>{h.technician || r.assignee || ''}</b></div>
+                  <div style={{ marginTop: 14 }}>ผู้ตรวจสอบ (เจ้าของพื้นที่) : <b>{(acc.reporter && acc.reporter.status === 'accepted') ? acc.reporter.name : ''}</b></div>
+                </div>
+                <div style={{ width: 200 }}>
+                  <div style={{ fontWeight: 800, textDecoration: 'underline', marginBottom: 4 }}>หมายเลขประจำกล่องช่าง</div>
+                  <div>หมายเลข 1 นายเฉลิมเกียรติ</div>
+                  <div>หมายเลข 2 นายปิยวุฒิ</div>
+                  <div>หมายเลข 3 นายปุณณวิชญ์</div>
+                </div>
+              </div>
             </div>
           )}
         </div>
