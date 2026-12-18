@@ -20,6 +20,8 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
 
   const METHODS = ['ในพื้นที่', 'Workshop', 'ส่งภายนอก', 'เปลี่ยน Part', 'ปรับแต่ง', 'Modify'];
   const WSTAT = ['ประเมินหน้างาน', 'รอใบเสนอราคา', 'รอของ'];
+  const CSTAT = ['นัดดูหน้างาน', 'รอใบเสนอราคา', 'รอเข้ามาดำเนินการ'];   // สถานะเมื่อซ่อมโดยช่างภายนอก
+  const SELF_METHODS = METHODS.filter(m => m !== 'ส่งภายนอก');
   const DECISIONS = ['ซ่อมได้', 'ควรสั่งซื้อใหม่'];
   const AFTER = ['ใช้งานได้', 'ต้องติดตาม', 'ต้องหยุดเครื่อง'];
 
@@ -77,6 +79,8 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     techDetail: r.techDetail || '',
     eta: r.eta || '',
     repairDecision: r.repairDecision || '',
+    siteVisitDate: r.siteVisitDate || '',
+    contractStatus: r.contractStatus || '',
   });
   const dv = (r) => ({ ...cur(r), ...(drafts[r.id] || {}) });
   const isDirty = (r) => {
@@ -88,6 +92,60 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
   const toggleMethod = (r, m) => {
     const list = dv(r).techMethods;
     setD(r, 'techMethods', list.includes(m) ? list.filter(x => x !== m) : [...list, m]);
+  };
+  // ซ่อมเอง / ซ่อมโดยช่างภายนอก (ช่างภายนอก: ชื่อผู้รับเหมา + วันเข้าดูหน้างาน + สถานะ)
+  const setWho = (r, who) => {
+    const base = dv(r).techMethods.filter(m => m !== 'ส่งภายนอก');
+    if (who === 'outside') { setD(r, 'techMethods', [...base, 'ส่งภายนอก']); if (!dv(r).contractStatus) setD(r, 'contractStatus', 'นัดดูหน้างาน'); }
+    else { setD(r, 'techMethods', base); setD(r, 'contractor', ''); setD(r, 'siteVisitDate', ''); setD(r, 'contractStatus', ''); }
+  };
+  const whoBlock = (r, d) => {
+    const outside = d.techMethods.includes('ส่งภายนอก');
+    const lab = { fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 };
+    return (
+      <div className="flex flex-col gap-3">
+        <div>
+          <div style={lab}>ซ่อมโดย</div>
+          <div className="flex gap-2 flex-wrap">
+            <button type="button" className={'btn btn-sm ' + (!outside ? 'btn-primary' : 'btn-ghost')} onClick={() => setWho(r, 'self')}>ซ่อมเอง</button>
+            <button type="button" className={'btn btn-sm ' + (outside ? 'btn-primary' : 'btn-ghost')} onClick={() => setWho(r, 'outside')}>ซ่อมโดยช่างภายนอก</button>
+          </div>
+        </div>
+        {!outside && (
+          <div>
+            <div style={lab}>วิธีซ่อม (เลือกได้หลายข้อ)</div>
+            <div className="flex gap-3 flex-wrap">
+              {SELF_METHODS.map(m => (
+                <label key={m} className="flex items-center gap-2" style={{ cursor: 'pointer' }}>
+                  <input type="checkbox" checked={d.techMethods.includes(m)} onChange={() => toggleMethod(r, m)} />
+                  <span>{m}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+        {outside && (
+          <div className="flex flex-col gap-3 rounded-xl p-3" style={{ border: '1px solid rgba(255,255,255,0.12)' }}>
+            <input className="input" placeholder="ชื่อผู้รับเหมา / บริษัท" value={d.contractor}
+                   onChange={e => setD(r, 'contractor', e.target.value)} />
+            <div>
+              <div style={lab}>สถานะช่างภายนอก</div>
+              <div className="flex gap-2 flex-wrap">
+                {CSTAT.map(x => (
+                  <button key={x} type="button" className={'btn btn-sm ' + (d.contractStatus === x ? 'btn-primary' : 'btn-ghost')}
+                          onClick={() => setD(r, 'contractStatus', x)}>{x}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>วันที่ช่างภายนอกเข้ามาดูหน้างาน</label>
+              <input type="date" className="input" style={{ maxWidth: 220, marginTop: 4 }} value={d.siteVisitDate}
+                     onChange={e => setD(r, 'siteVisitDate', e.target.value)} />
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
   const resetDraft = (r) => setDrafts(p => { const n = { ...p }; delete n[r.id]; return n; });
 
@@ -101,7 +159,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
       ['ใบงาน', r.id + ' · ' + r.machineId],
       ['สถานะงาน', d.workStatus || '-'],
       ['แนวทางการซ่อม', d.techMethods.join(', ') || '-'],
-      ...(d.techMethods.includes('ส่งภายนอก') ? [['ผู้รับเหมา', d.contractor || '-']] : []),
+      ...(d.techMethods.includes('ส่งภายนอก') ? [['ผู้รับเหมา', d.contractor || '-'], ['สถานะช่างภายนอก', d.contractStatus || '-'], ['เข้าดูหน้างาน', d.siteVisitDate ? fmtDate(d.siteVisitDate) : '-']] : []),
       ['รายละเอียด', d.techDetail.trim() || '-'],
       ['คาดว่าจะเสร็จ', d.eta ? fmtDate(d.eta) : '-'],
     ];
@@ -114,6 +172,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     const fields = {
       workStatus: d.workStatus, techMethods: d.techMethods, techDetail: d.techDetail.trim(),
       eta: d.eta, contractor: d.techMethods.includes('ส่งภายนอก') ? d.contractor.trim() : '',
+      siteVisitDate: d.techMethods.includes('ส่งภายนอก') ? d.siteVisitDate : '', contractStatus: d.techMethods.includes('ส่งภายนอก') ? d.contractStatus : '',
       statusUpdatedAt: new Date().toISOString(),
     };
     if (d.workStatus === 'รอของ') fields.status = 'รออะไหล่';
@@ -136,7 +195,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
       ['ใบงาน', r.id + ' · ' + r.machineId],
       ['ผลการประเมิน', d.repairDecision],
       ...(buy ? [] : [['แนวทางการซ่อม', d.techMethods.join(', ')]]),
-      ...(outside ? [['ผู้รับเหมา', d.contractor || '-']] : []),
+      ...(outside ? [['ผู้รับเหมา', d.contractor || '-'], ['สถานะช่างภายนอก', d.contractStatus || '-'], ['เข้าดูหน้างาน', d.siteVisitDate ? fmtDate(d.siteVisitDate) : '-']] : []),
       ['รายละเอียด', d.techDetail.trim() || '-'],
       ['คาดว่าจะเสร็จ', fmtDate(d.eta)],
     ];
@@ -148,7 +207,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
     if (!res.isConfirmed) return;
     patch(r, {
       repairDecision: d.repairDecision, techMethods: buy ? [] : d.techMethods,
-      contractor: outside ? d.contractor.trim() : '', techDetail: d.techDetail.trim(), eta: d.eta,
+      contractor: outside ? d.contractor.trim() : '', siteVisitDate: outside ? d.siteVisitDate : '', contractStatus: outside ? d.contractStatus : '', techDetail: d.techDetail.trim(), eta: d.eta,
       assessedAt: new Date().toISOString(), assessedBy: me || '',
       status: 'รออนุมัติ',
       approvals: window.emptyApprovals ? window.emptyApprovals() : r.approvals,
@@ -258,23 +317,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
                 ))}
               </div>
             </div>
-            {d.repairDecision !== 'ควรสั่งซื้อใหม่' && (
-              <div>
-                <div style={sm}>แนวทางการซ่อม (ซ่อมเอง / ส่งผู้รับเหมา)</div>
-                <div className="flex gap-3 flex-wrap">
-                  {METHODS.map(m => (
-                    <label key={m} className="flex items-center gap-2" style={{ cursor: 'pointer' }}>
-                      <input type="checkbox" checked={d.techMethods.includes(m)} onChange={() => toggleMethod(r, m)} />
-                      <span>{m}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-            {d.repairDecision !== 'ควรสั่งซื้อใหม่' && d.techMethods.includes('ส่งภายนอก') && (
-              <input className="input" placeholder="ชื่อผู้รับเหมา / บริษัท" value={d.contractor}
-                     onChange={e => setD(r, 'contractor', e.target.value)} />
-            )}
+            {d.repairDecision !== 'ควรสั่งซื้อใหม่' && whoBlock(r, d)}
             <textarea className="input" rows={3} placeholder={d.repairDecision === 'ควรสั่งซื้อใหม่' ? 'เหตุผลที่ควรสั่งซื้อใหม่ / รุ่นหรือราคาโดยประมาณ' : 'รายละเอียด / ผลตรวจเช็คหน้างาน / ข้อมูลใบเสนอราคา'}
                       value={d.techDetail} onChange={e => setD(r, 'techDetail', e.target.value)} />
             <div>
@@ -291,6 +334,8 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
               {r.repairDecision && <span className="tag">{r.repairDecision}</span>}
               {(r.techMethods || []).map(m => <span key={m} className="tag">{m}</span>)}
               {r.contractor && <span className="tag">ผู้รับเหมา: {r.contractor}</span>}
+              {r.contractStatus && <span className="tag">{r.contractStatus}</span>}
+              {r.siteVisitDate && <span className="tag">เข้าดูหน้างาน {fmtDate(r.siteVisitDate)}</span>}
               {r.eta && <span className="tag">คาดเสร็จ {fmtDate(r.eta)}</span>}
             </div>
           </div>
@@ -312,21 +357,7 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
                 ))}
               </div>
             </div>
-            <div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }}>รายละเอียดการซ่อม (แนวทางที่เสนอ)</div>
-              <div className="flex gap-3 flex-wrap">
-                {METHODS.map(m => (
-                  <label key={m} className="flex items-center gap-2" style={{ cursor: 'pointer' }}>
-                    <input type="checkbox" checked={d.techMethods.includes(m)} onChange={() => toggleMethod(r, m)} />
-                    <span>{m}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            {d.techMethods.includes('ส่งภายนอก') && (
-              <input className="input" placeholder="ชื่อผู้รับเหมา / บริษัท" value={d.contractor}
-                     onChange={e => setD(r, 'contractor', e.target.value)} />
-            )}
+            {whoBlock(r, d)}
             <textarea className="input" rows={3} placeholder="รายละเอียด / ผลประเมินหน้างาน / ข้อมูลใบเสนอราคา"
                       value={d.techDetail} onChange={e => setD(r, 'techDetail', e.target.value)} />
             <div>
