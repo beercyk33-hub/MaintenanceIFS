@@ -101,7 +101,11 @@ function mergeCloudUsers(local, rows) {
   const map = new Map((local || []).map(u => [u.username, u]));
   for (const r of rows || []) {
     const username = String(r.username || '').trim().toLowerCase();
-    if (!username || BUILTIN_USERNAMES.includes(username)) continue;
+    if (!username) continue;
+    if (BUILTIN_USERNAMES.includes(username)) {   // บัญชีในตัว: รับเฉพาะรหัสผ่านที่ผู้ใช้เปลี่ยนเอง
+      if (r.passwordHash && map.has(username)) { const b = { ...map.get(username), passwordHash: r.passwordHash, synced: true }; delete b.password; map.set(username, b); }
+      continue;
+    }
     const prev = map.get(username) || {};
     const next = {
       ...prev,
@@ -366,3 +370,101 @@ Object.assign(window, {
   hashPassword, verifyPassword, userToRow,
   mergeCloudUsers, cloudSaveUser, syncUsersFromCloud,
 });
+
+
+// ---- เปลี่ยนรหัสผ่านของตัวเอง (เมนู "ตั้งค่าความเป็นส่วนตัว") ----
+// บันทึกขึ้นชีต Users ก่อน แล้วค่อยเปลี่ยนในเครื่อง (ถ้าชีตไม่สำเร็จจะไม่เปลี่ยน เพราะรอบ sync ถัดไปจะดึงรหัสเก่ากลับมา)
+// แถวซ้ำของ username เดียวกันในชีตจะถูกจัดให้เหลือแถวเดียวที่เป็นรหัสใหม่
+async function cloudSetPassword(user, hash) {
+  if (!window.Api) return false;
+  const u = { ...user, passwordHash: hash };
+  const key = String(u.username || '').trim().toLowerCase();
+  const rowsOf = async () => {
+    const r = await window.Api.list('Users');
+    const d = r && r.ok ? (r.data || r.rows) : null;
+    if (!Array.isArray(d)) return null;
+    return d.filter(x => String(x.username || '').trim().toLowerCase() === key);
+  };
+  if (!(await cloudSaveUser(u))) return false;
+  let rows = await rowsOf();
+  if (!rows) return false;
+  if (rows.length > 0 && rows.every(x => x.passwordHash === hash)) return true;
+  for (let i = 0; i < 6 && rows && rows.length; i++) {
+    await window.Api.remove('Users', rows[0].username, 'username');
+    rows = await rowsOf();
+  }
+  if (!rows || rows.length) return false;
+  const a = await window.Api.append('Users', userToRow(u));
+  if (!(a && a.ok)) return false;
+  rows = await rowsOf();
+  return !!rows && rows.length > 0 && rows.every(x => x.passwordHash === hash);
+}
+
+const PageSettings = ({ db, setDb, currentUser, requestLogin }) => {
+  const [f, setF] = React.useState({ cur: '', next: '', confirm: '' });
+  const [msg, setMsg] = React.useState(null);
+  const [busy, setBusy] = React.useState(false);
+  if (!currentUser) {
+    return (
+      <Card>
+        <div className="h1" style={{ marginBottom: 8 }}>ตั้งค่าความเป็นส่วนตัว</div>
+        <div style={{ color: 'var(--ink-dim)', marginBottom: 12 }}>กรุณาเข้าสู่ระบบก่อน</div>
+        <button className="btn btn-primary" onClick={() => requestLogin && requestLogin('')}>เข้าสู่ระบบ</button>
+      </Card>
+    );
+  }
+  const uname = String(currentUser.username || '').toLowerCase();
+  const me = (db.users || []).find(x => x && String(x.username).toLowerCase() === uname) || currentUser;
+  const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setMsg(null); };
+  const submit = async () => {
+    if (busy) return;
+    if (!f.cur) { setMsg({ ok: false, text: 'กรอกรหัสผ่านปัจจุบัน' }); return; }
+    if (f.next.length < 6) { setMsg({ ok: false, text: 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 6 ตัวอักษร' }); return; }
+    if (f.next !== f.confirm) { setMsg({ ok: false, text: 'รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน' }); return; }
+    if (f.next === f.cur) { setMsg({ ok: false, text: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสเดิม' }); return; }
+    setBusy(true);
+    try {
+      if (!(await verifyPassword(me, f.cur))) { setMsg({ ok: false, text: 'รหัสผ่านปัจจุบันไม่ถูกต้อง' }); return; }
+      const hash = await hashPassword(uname, f.next);
+      const ok = await cloudSetPassword(me, hash);
+      if (!ok) { setMsg({ ok: false, text: 'บันทึกขึ้นระบบกลางไม่สำเร็จ จึงยังไม่ได้เปลี่ยนรหัสผ่าน กรุณาตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง' }); return; }
+      setDb(prev => ({ ...prev, users: (prev.users || []).map(x => {
+        if (!x || String(x.username).toLowerCase() !== uname) return x;
+        const n = { ...x, passwordHash: hash, synced: true }; delete n.password; return n;
+      }) }));
+      setF({ cur: '', next: '', confirm: '' });
+      setMsg({ ok: true, text: 'เปลี่ยนรหัสผ่านเรียบร้อย ครั้งต่อไปให้เข้าสู่ระบบด้วยรหัสผ่านใหม่ (ทุกเครื่อง)' });
+    } catch (e) {
+      setMsg({ ok: false, text: 'เกิดข้อผิดพลาด: ' + (e && e.message ? e.message : e) });
+    } finally { setBusy(false); }
+  };
+  const row = (k, v) => (
+    <div style={{ display: 'flex', gap: 12, padding: '.35rem 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ width: 110, color: 'var(--ink-faint)', fontSize: '.82rem' }}>{k}</div>
+      <div style={{ fontWeight: 600 }}>{v || '-'}</div>
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-4" style={{ maxWidth: 560 }}>
+      <Card>
+        <div className="h1 flex items-center gap-2" style={{ marginBottom: 10 }}><Icon name="user" size={20} /> ตั้งค่าความเป็นส่วนตัว</div>
+        {row('ชื่อ-สกุล', me.name)}
+        {row('Username', me.username)}
+        {row('แผนก', me.department)}
+        {row('สิทธิ์', me.role)}
+      </Card>
+      <Card>
+        <div className="h2" style={{ marginBottom: 10, fontWeight: 700 }}>เปลี่ยนรหัสผ่าน</div>
+        <div className="flex flex-col gap-3">
+          <div><label className="label">รหัสผ่านปัจจุบัน</label><PwdInput value={f.cur} onChange={set('cur')} autoComplete="current-password" /></div>
+          <div><label className="label">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</label><PwdInput value={f.next} onChange={set('next')} autoComplete="new-password" /></div>
+          <div><label className="label">ยืนยันรหัสผ่านใหม่</label><PwdInput value={f.confirm} onChange={set('confirm')} autoComplete="new-password" /></div>
+          {msg && <div style={{ color: msg.ok ? '#34e3a5' : '#ff7a8a', fontSize: '.9rem' }}>{msg.text}</div>}
+          <div><button className="btn btn-primary" onClick={submit} disabled={busy}>{busy ? 'กำลังบันทึก...' : 'เปลี่ยนรหัสผ่าน'}</button></div>
+        </div>
+      </Card>
+    </div>
+  );
+};
+window.PageSettings = PageSettings;
+window.cloudSetPassword = cloudSetPassword;
