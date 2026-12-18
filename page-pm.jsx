@@ -176,12 +176,16 @@ function PagePM({ db, setDb, nav }) {
       showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
       focusConfirm: false,
       didOpen: () => { document.getElementById('pm-all').onclick = () => document.querySelectorAll('.pm-chk').forEach(c => { c.checked = true; }); },
-      preConfirm: () => ({
-        checks: topicsOf(p).map((t, i) => ({ name: t, ok: !!document.querySelector('.pm-chk[data-i="' + i + '"]')?.checked })),
-        doneDate: document.getElementById('pm-done').value,
-        doneBy: document.getElementById('pm-by').value,
-        note: document.getElementById('pm-note').value.trim(),
-      }),
+      preConfirm: () => {
+        const checks = topicsOf(p).map((t, i) => ({ name: t, ok: !!document.querySelector('.pm-chk[data-i="' + i + '"]')?.checked }));
+        if (!checks.some(c => c.ok)) { window.Swal.showValidationMessage('ติ๊กหัวข้อ PM ที่ทำอย่างน้อย 1 รายการ'); return false; }
+        return {
+          checks,
+          doneDate: document.getElementById('pm-done').value,
+          doneBy: document.getElementById('pm-by').value,
+          note: document.getElementById('pm-note').value.trim(),
+        };
+      },
     });
     if (!r.isConfirmed) return;
     if (!r.value.checks.some(c => c.ok)) { toast('error', 'ติ๊กหัวข้อ PM ที่ทำอย่างน้อย 1 รายการ'); return; }
@@ -197,7 +201,7 @@ function PagePM({ db, setDb, nav }) {
     setDb(prev => ({
       ...prev,
       pmRecords: [record, ...prev.pmRecords],
-      pmPlans: prev.pmPlans.map(x => x.id === p.id ? { ...x, lastDate: doneDate, nextDate, status: r.value.checks.every(c => c.ok) ? 'ดำเนินการแล้ว' : x.status } : x),
+      pmPlans: prev.pmPlans.map(x => x.id === p.id ? (r.value.checks.every(c => c.ok) ? { ...x, lastDate: doneDate, nextDate, status: 'ดำเนินการแล้ว' } : x) : x),
     }));
     toast('success', 'บันทึกผล PM เรียบร้อย');
   };
