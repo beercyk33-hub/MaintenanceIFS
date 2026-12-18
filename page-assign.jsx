@@ -314,3 +314,82 @@ function PageAssign({ db, setDb, nav, currentUser, requestLogin }) {
 }
 
 window.PageAssign = PageAssign;
+
+// ===== สถานะงานช่างแต่ละคน (เมนูสำหรับ Admin Eng) =====
+const TS_STATUSES = ['รอประเมิน', 'รออนุมัติ', 'ถูกปฏิเสธ', 'รอรับงาน', 'กำลังดำเนินการ', 'รออะไหล่', 'รอตรวจรับงาน'];
+const tsFirst = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ)\s*/, '').trim().split(/\s+/)[0] || '';
+const tsSame = (a, b) => !!tsFirst(a) && tsFirst(a) === tsFirst(b);
+const tsNorm = (st) => (st === 'รอมอบหมาย' ? 'รอประเมิน' : st);
+
+function PageTechStatus({ db, nav }) {
+  const [filter, setFilter] = React.useState('');
+  const open = (db.repairRequests || []).filter(r => r && TS_STATUSES.includes(tsNorm(r.status)));
+  const techs = (db.technicians || []).filter(t => t && t.name);
+  const jobsOf = (t) => open.filter(r => r.assignee && tsSame(r.assignee, t.name))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const rows = techs.map(t => ({ t, jobs: jobsOf(t) })).filter(x => x.jobs.length || x.t.username);
+  const known = new Set(rows.flatMap(x => x.jobs.map(j => j.id)));
+  const others = open.filter(r => !known.has(r.id));
+  const total = {};
+  TS_STATUSES.forEach(s => { total[s] = open.filter(r => tsNorm(r.status) === s).length; });
+  const lbl = (s) => (window.statusLabel ? window.statusLabel(s) : s);
+  const shown = (jobs) => (filter ? jobs.filter(j => tsNorm(j.status) === filter) : jobs);
+  const areasOf = (t) => (Array.isArray(t.areas) ? t.areas : String(t.areas || '').split(',').map(x => x.trim()).filter(Boolean)).join(', ');
+
+  const JobRow = ({ r }) => (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '8px 0', borderTop: '1px solid var(--line)' }}>
+      <div className="font-semibold num" style={{ minWidth: 92 }}>{r.id}</div>
+      <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+        <div style={{ fontSize: '0.88rem' }}>{[r.machineId, r.machineName].filter(Boolean).join(' ')}</div>
+        <div style={{ fontSize: '0.78rem', color: 'var(--ink-dim)' }}>{r.symptom || '-'}</div>
+      </div>
+      <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>แจ้ง {fmtDate(r.date)}{r.eta ? ' · คาดเสร็จ ' + fmtDate(r.eta) : ''}</div>
+      <StatusTag value={tsNorm(r.status)} />
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card>
+        <div className="h2 flex items-center gap-2 mb-1"><Icon name="user" size={20} /> สถานะงานช่างแต่ละคน</div>
+        <div className="text-xs mb-3" style={{ color: 'var(--ink-dim)' }}>งานที่ยังไม่เสร็จของช่างแต่ละคน แยกตามสถานะ (รวม {open.length} ใบ)</div>
+        <div className="flex gap-2 flex-wrap">
+          <button className={'btn btn-sm ' + (!filter ? 'btn-primary' : 'btn-ghost')} onClick={() => setFilter('')}>ทั้งหมด ({open.length})</button>
+          {TS_STATUSES.map(s => (
+            <button key={s} className={'btn btn-sm ' + (filter === s ? 'btn-primary' : 'btn-ghost')} onClick={() => setFilter(filter === s ? '' : s)}>{lbl(s)} ({total[s]})</button>
+          ))}
+        </div>
+      </Card>
+
+      {rows.map(({ t, jobs }) => {
+        const list = shown(jobs);
+        const byStatus = TS_STATUSES.map(s => [s, jobs.filter(j => tsNorm(j.status) === s).length]).filter(x => x[1] > 0);
+        return (
+          <Card key={t.id || t.name}>
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <div className="h3">{t.name}</div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--ink-dim)' }}>พื้นที่รับผิดชอบ: {areasOf(t) || '-'}</div>
+              </div>
+              <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>ค้าง {jobs.length} ใบ</div>
+            </div>
+            <div className="flex gap-2 flex-wrap" style={{ margin: '8px 0' }}>
+              {byStatus.length === 0 && <span style={{ fontSize: '0.82rem', color: 'var(--ink-faint)' }}>ไม่มีงานค้าง</span>}
+              {byStatus.map(([s, n]) => <span key={s} className="flex items-center gap-1"><StatusTag value={s} /> <b>{n}</b></span>)}
+            </div>
+            {list.map(r => <JobRow key={r.id} r={r} />)}
+            {filter && jobs.length > 0 && list.length === 0 && <div style={{ fontSize: '0.8rem', color: 'var(--ink-faint)' }}>ไม่มีงานในสถานะที่เลือก</div>}
+          </Card>
+        );
+      })}
+
+      {shown(others).length > 0 && (
+        <Card>
+          <div className="h3 mb-1">งานที่ยังไม่มีช่างรับผิดชอบ ({shown(others).length})</div>
+          {shown(others).map(r => <JobRow key={r.id} r={r} />)}
+        </Card>
+      )}
+    </div>
+  );
+}
+window.PageTechStatus = PageTechStatus;
