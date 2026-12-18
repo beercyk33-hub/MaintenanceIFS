@@ -80,6 +80,12 @@
       if (p.s !== c.s) {
         if (c.s === 'รอประเมิน' || (c.s === 'รอรับงาน' && safetyDone)) {
           // แจ้งผ่านเหตุการณ์ "มอบหมายงาน" / "Safety อนุมัติ" แล้ว ไม่แจ้งซ้ำ
+        } else if (c.s === 'รอตรวจรับงาน') {
+          ev.push({ type: 'status', reqId: id, st: c.s, aud: { roles: ['Admin', 'QA', 'Safety'], names: c.a ? [c.a] : [], areas: [r.area] }, title: id + ' ซ่อมเสร็จ รอตรวจรับงาน',
+            text: what + ' · ช่างซ่อมเสร็จแล้ว รอผู้แจ้งซ่อม / QA / Safety ตรวจรับงาน' });
+        } else if (p.s === 'รอตรวจรับงาน' && c.s === 'กำลังดำเนินการ') {
+          ev.push({ type: 'status', reqId: id, st: c.s, aud: { roles: ['Admin'], names: c.a ? [c.a] : [], areas: [r.area] }, title: id + ' ตรวจรับไม่ผ่าน',
+            text: what + ' · ตรวจรับไม่ผ่าน กรุณาแก้ไขแล้วปิดงานใหม่' });
         } else if (c.s === 'รออนุมัติ') {
           ev.push({ type: 'status', reqId: id, st: c.s, aud: { roles: ['QA'] }, title: id + ' รอ QA ประเมินความเสี่ยง',
             text: what + (c.a ? ' · ช่าง ' + c.a + ' ประเมินแล้ว' : '') + ' · รอประเมินความเสี่ยงและอนุมัติ' });
