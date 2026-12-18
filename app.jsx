@@ -17,9 +17,9 @@ const DBContext = React.createContext(null);
 const useDB = () => React.useContext(DBContext);
 
 // ช่างซ่อมบำรุงเห็นเฉพาะเมนูเหล่านี้ (รายการเครื่องจักร/ติดตามงานซ่อม ดูได้อย่างเดียว)
-const TECH_MENU = ['mywork', 'dashboard', 'machines', 'repair-track', 'history', 'pm'];
+const TECH_MENU = ['mywork', 'dashboard', 'machines', 'repair-track', 'history', 'pm', 'settings'];
 // ผู้แจ้งซ่อม (Reporter) เห็นเฉพาะเมนูเหล่านี้ และเห็นข้อมูลเฉพาะพื้นที่ของแผนกตัวเอง
-const REPORTER_MENU = ['repair-new', 'dashboard', 'history', 'repair-track', 'machines'];
+const REPORTER_MENU = ['repair-new', 'dashboard', 'history', 'repair-track', 'machines', 'settings'];
 // แผนก -> พื้นที่ (area) ที่เห็นได้  (คืน null = ไม่รู้จักแผนก → ไม่จำกัด)
 function deptAreas(dept) {
   const d = String(dept || '').toLowerCase().replace(/\s+/g, '');
@@ -83,6 +83,7 @@ const NAV = [
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
   { key: 'reports',      label: 'รายงาน & สถิติ',     icon: 'chart'     },
   { key: 'iot',          label: 'เซ็นเซอร์ IoT',       icon: 'bolt'      },
+  { key: 'settings',     label: 'ตั้งค่าความเป็นส่วนตัว', icon: 'user'   },
   { key: 'admin',        label: 'ส่วนผู้ดูแลระบบ',    icon: 'shield'    },
 ];
 
@@ -421,6 +422,7 @@ function App() {
     case 'repair-track': page = <window.PageRepairTracking {...props} />; break;
     case 'repair-rec':   page = <window.PageMyJobs {...props} />; break; // เมนูบันทึกการซ่อมเดิมย้ายมาเป็น "ปิดใบแจ้งซ่อม" ในหน้างานที่ได้รับมอบหมาย
     case 'pm':           page = <window.PagePM {...pmProps} />; break;
+    case 'settings':     page = <window.PageSettings {...props} />; break;
     case 'history':      page = <window.PageMachineHistory {...props} />; break;
     case 'reports':      page = <window.PageReports {...props} />; break;
     case 'iot':          page = <window.PageIoT {...props} />; break;
