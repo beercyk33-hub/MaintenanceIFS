@@ -217,7 +217,8 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const goldenOn = qaGolden ? qaGolden === 'จำเป็น' : goldenNeeded;   // ติ๊ก 10 GOLDEN RULES = จำเป็น
   const hasContam = goldenOn || qaA.found === 'พบ';
   const CF_CLEAN = ['ใช้น้ำล้างจนไม่มีสิ่งตกค้าง', 'ใช้ไม้กวาด', 'ใช้สเปรย์แอลกอฮอล์และเช็ดด้วยทิชชู'];
-  const CF_AREA = ['พื้นที่ปฏิบัติงานสะอาด ไม่มีเศษวัสดุตกค้าง', 'อุปกรณ์ / เครื่องมือครบ ไม่มีชิ้นส่วนตกหล่น', 'เครื่องจักรสะอาด พร้อมใช้งาน', 'ไม่มีเครื่องมือ / ชิ้นส่วนหลงเหลือในเครื่องจักร'];
+  const cfOwnerAcc = (r.acceptance && r.acceptance.reporter) || {};
+  const CF_AREA = ['พื้นที่ที่ทำความสะอาดเรียบร้อยแล้ว', 'ไม่พบอุปกรณ์/เครื่องมือ ตกค้างในพื้นที่การผลิต', 'เครื่องจักร/อุปกรณ์ที่ทำการซ่อมสามารถใช้งานได้ปกติ', 'ไม่มีคราบสารเคมี,สารหล่อลื่นใดๆตกค้างในพื้นที่การผลิต'];
   const CF_BIO = ['CIP', 'SIP', 'สเปรย์แอลกอฮอล์', 'สารฆ่าเชื้อและทำความสะอาด', 'ฆ่าเชื้อโดยใช้น้ำร้อน'];
   const CF_PHY = ['ปิดกั้นพื้นที่ที่ทำการซ่อม', 'ปิดคลุมพื้นที่โดยรอบ', 'ไม่มีความเสี่ยงด้านกายภาพ', 'เคลื่อนย้ายวัตถุดิบที่อยู่ในพื้นที่ที่มีความเสี่ยง'];
   const cfHas = (k, v) => Array.isArray(cf[k]) && cf[k].includes(v);
@@ -230,12 +231,28 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   };
   const cSig = (name, duties) => (window.Sigs && name) ? window.Sigs.imgsFor(name, duties || null) : [];
   const cSigImg = (name, duties) => { const a = cSig(name, duties); return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, maxWidth: 90, objectFit: 'contain', verticalAlign: 'middle', marginLeft: 4 }} /> : null; };
+  const cfImgs = (list) => list.map(([n, d], i) => { const a = cSig(n, d); return a.length ? <img key={i} src={a[0]} alt="" style={{ maxHeight: 26, maxWidth: String(Math.floor(96 / list.length)) + '%', objectFit: 'contain' }} /> : null; });
+  const cfSigBox = (label, list, grow) => (
+    <div style={{ flex: grow || 1, minHeight: 34, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', padding: '0 4px 2px' }}>
+      <div style={{ width: '96%', minHeight: 26, borderBottom: '1px dotted #555', display: 'flex', justifyContent: 'center', alignItems: 'flex-end', gap: 4 }}>{cfImgs(list)}</div>
+      <div style={{ fontSize: 9.5 }}>({label})</div>
+    </div>
+  );
+  const cfRow = (left, right) => (
+    <div style={{ display: 'flex', border: '1px solid #222', borderTop: 'none' }}>
+      <div style={{ flex: 1, padding: '4px 8px', fontSize: 10.5 }}>{left}</div>
+      <div style={{ width: '27%', borderLeft: '1px solid #222', display: 'flex', flexDirection: 'column' }}>{right}</div>
+    </div>
+  );
+  const cfDot = (txt, w) => <span style={{ display: 'inline-block', minWidth: w || 80, borderBottom: '1px dotted #555', padding: '0 4px', textAlign: 'center' }}>{txt || ' '}</span>;
+  const cfQaL = [[cfQaName, ['assess']]];
+  const cfDone = !!cf.approved;
   const cfRiskA = ((ap.deptManager && ap.deptManager.riskNature) || []).some(v => String(v).trim().charAt(0) === 'A');
   const cfRiskB = ((ap.deptManager && ap.deptManager.riskNature) || []).some(v => String(v).trim().charAt(0) === 'B');
   const cfQaName = approved('qaRisk') ? slot('qaRisk').name : '';
   const cfSfName = approved('safety') ? slot('safety').name : '';
   const cfDeptName = approved('deptManager') ? slot('deptManager').name : '';
-  const cfOwnerName = (r.accept_dummy, (r.acceptance && r.acceptance.reporter && r.acceptance.reporter.status === 'accepted') ? r.acceptance.reporter.name : (r.reporter || ''));
+  const cfOwnerName = cfOwnerAcc.status === 'accepted' ? cfOwnerAcc.name : (r.reporter || '');
   const cfBox = (on, label) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 12, marginBottom: 2 }}>{tBox(on)}<span>{label}</span></span>;
   const cfSec = (title, tag, children) => (
     <div style={{ border: '1px solid #222', borderTop: 'none', padding: '4px 8px', fontSize: 10.5 }}>
@@ -292,7 +309,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
                       <input type="checkbox" checked={cfHas(k, o)} onChange={() => cfToggle(k, o)} style={{ marginTop: 3 }} /><span>{o}</span>
                     </label>
                   ))}
-                  {(k === 'clean' || k === 'bio') && (
+                  {k === 'clean' && (
                     <input value={cf[k + 'Other'] || ''} onChange={e => setCf(p => ({ ...p, [k + 'Other']: e.target.value }))} placeholder="อื่นๆ (ระบุ)" style={{ width: '100%', border: '1px solid #bbb', borderRadius: 6, padding: '4px 8px' }} />
                   )}
                 </div>
@@ -549,57 +566,97 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
             </div>
           )}
 
-          {/* ================= แนบท้าย : EN-Rec.119-9 (เมื่อ QA พบความเสี่ยง) ================= */}
+          {/* ================= แนบท้าย : EN-Rec.119-9 (เมื่อ 10 Golden Rules จำเป็น / QA พบความเสี่ยง) ================= */}
           {hasContam && (
-            <div style={{ minHeight: '297mm', boxSizing: 'border-box', padding: '8mm 10mm', fontSize: 10.5 }}>
-              <div style={{ border: '1px solid #222', padding: '4px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ fontWeight: 800 }}>Industrial Foods Supply Co., Ltd.</div>
-                <div style={{ textAlign: 'center', fontWeight: 800, fontSize: 12 }}>ระบบการป้องกันและตรวจติดตามสิ่งปนเปื้อน<br />ระหว่างการแก้ไข ติดตั้งหรือซ่อมบำรุง</div>
-                <div style={{ fontWeight: 800 }}>EN-Rec.119-9</div>
+            <div style={{ minHeight: '297mm', boxSizing: 'border-box', padding: '8mm 9mm', fontSize: 10.5 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ fontWeight: 700, fontSize: 11 }}>บริษัท อินดัสเทรียล ฟู้ด ซัพพลาย จำกัด<br /><span style={{ fontWeight: 400, fontSize: 9.5 }}>INDUSTRIAL FOODS SUPPLY CO.,LTD</span></div>
+                <div style={{ fontSize: 9.5 }}>EN-Rec.119-9</div>
               </div>
-              {cfSec('1. ชื่องาน : ' + (r.title || r.symptom || r.problem || r.description || r.machineName || ''), 'ผจก.แผนก / QA', (
-                <div>
-                  <div>พื้นที่ : {r.area || r.line || r.department || ''} · เครื่องจักร : {r.machineId} {r.machineName} · วันที่ : {fmtN(r.date)} · ใบแจ้งซ่อม {r.id}</div>
-                  <div style={{ marginTop: 2 }}>{cfBox(cfRiskA, 'A เสี่ยงต่อการปนเปื้อนต่อผลิตภัณฑ์ / ทำให้เกิดความเสียหายต่อผลิตภัณฑ์')}{cfBox(cfRiskB, 'B เสี่ยงต่อความปลอดภัยของผู้ปฏิบัติงาน')}</div>
-                  <div style={{ marginTop: 2 }}>ผจก.แผนก : <b>{cfDeptName}</b>{cSigImg(cfDeptName, null)} &nbsp;&nbsp; QA : <b>{cfQaName}</b>{cSigImg(cfQaName, ['assess'])}</div>
+              <div style={{ textAlign: 'center', fontWeight: 800, fontSize: 13, textDecoration: 'underline', margin: '4px 0 6px' }}>ระบบการป้องกันและตรวจติดตามสิ่งปนเปื้อน ระหว่างการแก้ไข , ติดตั้งหรือซ่อมบำรุง</div>
+
+              <div style={{ border: '1px solid #222' }}>
+                <div style={{ display: 'flex' }}>
+                  <div style={{ flex: 1, padding: '4px 8px' }}>
+                    <div>1. ชื่องาน {cfDot(r.title || r.symptom || r.problem || r.description || r.machineName || '', 200)} พื้นที่ {cfDot(r.area || r.line || r.department || '', 70)} วันที่ {cfDot(fmtN(r.date), 70)}</div>
+                    <div style={{ marginTop: 4 }}>ลักษณะความเสี่ยง &nbsp;{cfBox(cfRiskA, 'A เสี่ยงต่อการปนเปื้อนต่อผลิตภัณฑ์ / ทำให้เกิดความเสียหายต่อผลิตภัณฑ์')}</div>
+                    <div style={{ marginLeft: 82 }}>{cfBox(cfRiskB, 'B เสี่ยงต่อความปลอดภัยของผู้ปฏิบัติงาน')}</div>
+                  </div>
+                  <div style={{ width: '27%', borderLeft: '1px solid #222', display: 'flex', flexDirection: 'column' }}>{cfSigBox('ผจก.แผนก/QA', [[cfDeptName, null], [cfQaName, ['assess']]])}</div>
                 </div>
-              ))}
-              {cfSec('2. การป้องกันการปนเปื้อนทางด้านกายภาพ', '[QA]', CF_PHY.map(o => <span key={o}>{cfBox(Array.isArray(qaA.physical) && qaA.physical.includes(o), o)}</span>))}
-              {cfSec('3. การป้องกันการปนเปื้อนทางด้านเคมี (มีการใช้สารเคมี)', '[ENG / QA]', (
-                <div>{['สี', 'จารบี', 'น้ำมันเครื่อง', 'น้ำมันเกียร์', 'สารเคมีอื่นๆ', 'ไม่มีการใช้สารเคมี'].map(o => <span key={o}>{cfBox(Array.isArray(qaA.chemical) && qaA.chemical.includes(o), o)}</span>)}{qaA.chemicalOther ? <span>({qaA.chemicalOther})</span> : null}</div>
-              ))}
-              {cfSec('4. การป้องกันด้านบุคคล', '[ENG / QA / Safety]', ['แต่งกายถูกสุขลักษณะ GMP (เสื้อคลุม, Hair net, Cover shoe, Mask)', 'ไม่สวมใส่เครื่องประดับลงพื้นที่ผลิต (สร้อย, แหวน, นาฬิกา, ต่างหู, สายสิญจน์)'].map(o => <div key={o}>{cfBox(Array.isArray(qaA.personnel) && qaA.personnel.includes(o), o)}</div>))}
-              {cfSec('5. เหตุการณ์ที่อาจก่อให้เกิดการปนเปื้อน / ไม่ปลอดภัยต่อผู้ปฏิบัติงาน', '[QA / QC] [Safety]', (
+              </div>
+              {cfRow((
                 <div>
-                  <div>การปนเปื้อน : {cfBox(qaA.found === 'พบ', 'พบ')}{cfBox(qaA.found === 'ไม่พบ', 'ไม่พบ')} {qaA.detail ? '— ' + qaA.detail : ''}</div>
-                  <div>ความปลอดภัยผู้ปฏิบัติงาน : {cfBox(sfA.found === 'พบ', 'พบ')}{cfBox(sfA.found === 'ไม่พบ', 'ไม่พบ')} {sfA.detail ? '— ' + sfA.detail : ''}</div>
+                  <div style={{ fontWeight: 700 }}>2. การป้องกันการปนเปื้อนทางด้านกายภาพ</div>
+                  <div>{[CF_PHY[0], CF_PHY[1], CF_PHY[2]].map(o => <span key={o}>{cfBox(Array.isArray(qaA.physical) && qaA.physical.includes(o), o)}</span>)}</div>
+                  <div>{cfBox(Array.isArray(qaA.physical) && qaA.physical.includes(CF_PHY[3]), 'เคลื่อนย้ายวัตถุดิบที่อยู่ในพื้นที่ที่มีความเสี่ยง ( Finish good, อุปกรณ์, เครื่องมือ )')}</div>
                 </div>
-              ))}
-              {cfSec('6. ตรวจสอบ / แก้ไขสิ่งที่พบ', '[QA / QC] [Safety]', (
+              ), cfSigBox('QA', cfQaL))}
+              {cfRow((
                 <div>
-                  <div>QA : {cfBox(qaA.fixWhen === 'แก้ไขทันที', 'แก้ไขทันที')}{cfBox(qaA.fixWhen === 'หลังการซ่อม', 'หลังการซ่อม')} วิธีการแก้ไข : {qaA.fixMethod || ''}{cSigImg(cfQaName, ['assess'])}</div>
-                  <div>Safety : {cfBox(sfA.fixWhen === 'แก้ไขทันที', 'แก้ไขทันที')}{cfBox(sfA.fixWhen === 'หลังการซ่อม', 'หลังการซ่อม')} วิธีการแก้ไข : {sfA.fixMethod || ''}{cSigImg(cfSfName, ['assess'])}</div>
+                  <div style={{ fontWeight: 700 }}>3. การป้องกันการปนเปื้อนทางด้านเคมี (มีการใช้สารเคมี)</div>
+                  <div>{['สี', 'จารบี', 'น้ำมันเครื่อง', 'น้ำมันเกียร์'].map(o => <span key={o}>{cfBox(Array.isArray(qaA.chemical) && qaA.chemical.includes(o), o)}</span>)}</div>
+                  <div>{cfBox(Array.isArray(qaA.chemical) && qaA.chemical.includes('สารเคมีอื่นๆ'), 'สารเคมีอื่นๆ')}{cfDot(qaA.chemicalOther, 110)} {cfBox(Array.isArray(qaA.chemical) && qaA.chemical.includes('ไม่มีการใช้สารเคมี'), 'ไม่มีการใช้สารเคมี')}</div>
                 </div>
-              ))}
-              {cfSec('7. วิธีการทำความสะอาดหลังซ่อมเสร็จ', '[ENG / QA / QC]', (
-                <div>{CF_CLEAN.map(o => <span key={o}>{cfBox(cfHas('clean', o), o)}</span>)}{cfBox(!!cf.cleanOther, 'อื่นๆ ' + (cf.cleanOther || ''))}</div>
-              ))}
-              {cfSec('8. ตรวจสอบพื้นที่ / อุปกรณ์ / เครื่องจักร / เครื่องมือ', '[หัวหน้างาน / QA / QC]', CF_AREA.map(o => <div key={o}>{cfBox(cfHas('area', o), o)}</div>))}
-              {cfSec('9. การป้องกันด้านชีวภาพ', '[หัวหน้างาน / QA / QC]', (
-                <div>{CF_BIO.map(o => <span key={o}>{cfBox(cfHas('bio', o), o)}</span>)}{cf.bioOther ? <span>อื่นๆ {cf.bioOther}</span> : null}</div>
-              ))}
-              {cfSec('10. อนุมัติให้ใช้พื้นที่ อุปกรณ์ เครื่องจักรหลังจากการซ่อม', cf.approveDate ? 'วันที่ ' + fmtN(cf.approveDate) : '', (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, textAlign: 'center', marginTop: 4 }}>
-                  {[['เจ้าของพื้นที่', cfOwnerName, ['accept']], ['QA / QC', cfQaName, ['assess']], ['Safety (B)', cfSfName, ['assess']], ['ENG', cfDeptName, null]].map(([role, nm, du]) => (
-                    <div key={role}>
-                      <div style={{ height: 40, borderBottom: '1px dotted #555', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 1 }}>{cf.approved ? cSigImg(nm, du) : null}</div>
+              ), cfSigBox('ENG/QA', cfQaL))}
+              {cfRow((
+                <div>
+                  <div style={{ fontWeight: 700 }}>4. การป้องกันด้านบุคคล</div>
+                  <div style={{ display: 'flex', gap: 14 }}>
+                    <div>{cfBox(Array.isArray(qaA.personnel) && qaA.personnel.includes('แต่งกายถูกสุขลักษณะ GMP (เสื้อคลุม, Hair net, Cover shoe, Mask)'), 'แต่งกายถูกสุขลักษณะ GMP')}<div style={{ marginLeft: 18 }}>( เสื้อคลุม, Hair net, Cover shoe, Mask )</div></div>
+                    <div>{cfBox(Array.isArray(qaA.personnel) && qaA.personnel.includes('ไม่สวมใส่เครื่องประดับลงพื้นที่ผลิต (สร้อย, แหวน, นาฬิกา, ต่างหู, สายสิญจน์)'), 'ไม่สวมใส่เครื่องประดับลงพื้นที่ผลิต')}<div style={{ marginLeft: 18 }}>( สร้อย, แหวน, นาฬิกา, ต่างหู, สายสิญจน์ )</div></div>
+                  </div>
+                </div>
+              ), cfSigBox('ENG/QA/Safety', [[cfQaName, ['assess']], [cfSfName, ['assess']]]))}
+              {cfRow((
+                <div>
+                  <div>5. เหตุการณ์ที่อาจก่อให้เกิดการปนเปื้อนในระหว่างการซ่อม &nbsp;{cfBox(qaA.found === 'พบ', 'พบ')}{cfBox(qaA.found === 'ไม่พบ', 'ไม่พบ')}</div>
+                  <div style={{ borderBottom: '1px dotted #555', minHeight: 16 }}>{qaA.detail || ''}</div>
+                  <div style={{ marginTop: 3 }}>เหตุการณ์ที่อาจก่อให้เกิดความไม่ปลอดภัยต่อผู้ปฏิบัติงาน &nbsp;{cfBox(sfA.found === 'พบ', 'พบ')}{cfBox(sfA.found === 'ไม่พบ', 'ไม่พบ')}</div>
+                  <div style={{ borderBottom: '1px dotted #555', minHeight: 16 }}>{sfA.detail || ''}</div>
+                  <div style={{ marginTop: 3, fontSize: 9.5 }}>Remark : -ข้อ 5 - 6 ในกรณีปฏิบัติงานในวันหยุด ให้เจ้าหน้าที่ความปลอดภัยระดับหัวหน้างานตรวจสอบแทน ในช่อง Safety และ ช่างปฏิบัติงานเซ็นในช่อง QA/QC</div>
+                </div>
+              ), (<div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>{cfSigBox('QA/QC', cfQaL)}<div style={{ borderTop: '1px solid #222', flex: 1, display: 'flex', flexDirection: 'column' }}>{cfSigBox('Safety', [[cfSfName, ['assess']]])}</div></div>))}
+              {cfRow((
+                <div>
+                  <div>6. ตรวจสอบ/แก้ไขสิ่งที่พบ &nbsp;{cfBox(qaA.fixWhen === 'แก้ไขทันที', 'แก้ไขทันที')}{cfBox(qaA.fixWhen === 'หลังการซ่อม', 'หลังการซ่อม')}</div>
+                  <div style={{ borderBottom: '1px dotted #555', minHeight: 16 }}>วิธีการแก้ไข {qaA.fixMethod || ''}</div>
+                  <div style={{ marginTop: 3 }}>ตรวจสอบ/แก้ไขสิ่งที่พบ &nbsp;{cfBox(sfA.fixWhen === 'แก้ไขทันที', 'แก้ไขทันที')}{cfBox(sfA.fixWhen === 'หลังการซ่อม', 'หลังการซ่อม')}</div>
+                  <div style={{ borderBottom: '1px dotted #555', minHeight: 16 }}>วิธีการแก้ไข {sfA.fixMethod || ''}</div>
+                </div>
+              ), (<div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>{cfSigBox('QA/QC', cfQaL)}<div style={{ borderTop: '1px solid #222', flex: 1, display: 'flex', flexDirection: 'column' }}>{cfSigBox('Safety', [[cfSfName, ['assess']]])}</div></div>))}
+              {cfRow((
+                <div>
+                  <div style={{ fontWeight: 700 }}>7. วิธีการทำความสะอาดหลังซ่อมเสร็จ</div>
+                  <div>{cfBox(cfHas('clean', CF_CLEAN[0]), CF_CLEAN[0])}{cfBox(cfHas('clean', CF_CLEAN[1]), CF_CLEAN[1])}</div>
+                  <div>{cfBox(cfHas('clean', CF_CLEAN[2]), CF_CLEAN[2])}{cfBox(!!cf.cleanOther, 'อื่นๆ')}{cfDot(cf.cleanOther, 110)}</div>
+                </div>
+              ), cfSigBox('ENG/QA/QC', cfDone ? [[h.technician || r.assignee, null], [cfQaName, ['assess']]] : []))}
+              {cfRow((
+                <div>
+                  <div style={{ fontWeight: 700 }}>8. ตรวจสอบพื้นที่/อุปกรณ์/เครื่องจักร/เครื่องมือ</div>
+                  {CF_AREA.map(o => <div key={o}>{cfBox(cfHas('area', o), o)}</div>)}
+                </div>
+              ), cfSigBox('หัวหน้างาน/QA/QC', cfDone ? [[cfOwnerName, ['accept']], [cfQaName, ['assess']]] : []))}
+              {cfRow((
+                <div>
+                  <div style={{ fontWeight: 700 }}>9. การป้องกันด้านชีวภาพ</div>
+                  <div>{['CIP', 'SIP', 'สเปรย์แอลกอฮอล์'].map(o => <span key={o}>{cfBox(cfHas('bio', o), o)}</span>)}</div>
+                  <div>{['สารฆ่าเชื้อและทำความสะอาด', 'ฆ่าเชื้อโดยใช้น้ำร้อน'].map(o => <span key={o}>{cfBox(cfHas('bio', o), o)}</span>)}</div>
+                </div>
+              ), cfSigBox('หัวหน้างาน/QA/QC', cfDone ? [[cfOwnerName, ['accept']], [cfQaName, ['assess']]] : []))}
+              <div style={{ display: 'flex', border: '1px solid #222', borderTop: 'none' }}>
+                <div style={{ width: '30%', padding: '6px 8px', fontSize: 10.5 }}>10. อนุมัติให้ใช้พื้นที่, อุปกรณ์<br />&nbsp;&nbsp;&nbsp;&nbsp;เครื่องจักรหลังจากการซ่อม{cf.approveDate ? <div style={{ fontSize: 9.5, marginTop: 4 }}>วันที่ {fmtN(cf.approveDate)}</div> : null}</div>
+                <div style={{ flex: 1, borderLeft: '1px solid #222', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, padding: '4px 6px', textAlign: 'center' }}>
+                  {[['เจ้าของพื้นที่', cfOwnerName, ['accept']], ['QA/QC', cfQaName, ['assess']], ['Safety (B)', cfSfName, ['assess']], ['ENG', cfDeptName, null]].map(([role, nm, du]) => (
+                    <div key={role} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
+                      <div style={{ minHeight: 30, borderBottom: '1px dotted #555', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>{cfDone ? cfImgs([[nm, du]]) : null}</div>
                       <div style={{ fontSize: 10 }}>{role}</div>
-                      <div style={{ fontSize: 10, minHeight: 14 }}>{cf.approved ? nm : ''}</div>
                     </div>
                   ))}
                 </div>
-              ))}
-              <div style={{ marginTop: 6, fontSize: 9.5, textAlign: 'right' }}>Effective date : 17/10/25_1/1</div>
+              </div>
+              <div style={{ marginTop: 6, fontSize: 9, display: 'flex', justifyContent: 'space-between' }}><span>Effective date : 17/10/25_1/1</span><span>\\QA\Driver\DCC\Rec_Plan_Checklist\EN\Rec\</span></div>
             </div>
           )}
 
