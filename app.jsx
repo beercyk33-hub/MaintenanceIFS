@@ -77,6 +77,7 @@ const NAV = [
   { key: 'machines',     label: 'รายการเครื่องจักร', icon: 'machine'   },
   { key: 'repair-new',   label: 'เขียนใบแจ้งซ่อม',    icon: 'wrench'    },
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
+  { key: 'qa-approve',   label: 'อนุมัติซ่อม',        icon: 'check',    roles: ['QA', 'Admin'] },
   { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar'  },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
@@ -428,6 +429,7 @@ function App() {
     case 'assign':       page = <window.PageAssign {...props} />; break;
     case 'techstatus':   page = window.__engAdmin ? <window.PageTechStatus {...props} /> : <window.PageDashboard {...props} />; break;
     case 'signatures':   page = window.__engAdmin ? <window.PageSignatures {...props} /> : <window.PageDashboard {...props} />; break;
+    case 'qa-approve':   page = (window.PageQaApprove ? <window.PageQaApprove {...props} /> : <window.PageDashboard {...props} />); break;
     case 'myjobs':       page = <window.PageMyJobs {...props} />; break;
     case 'mywork':       page = <window.PageMyWork {...props} />; break;
     case 'admin':        page = adminUnlocked ? <window.PageAdmin {...props} /> : null; break;
