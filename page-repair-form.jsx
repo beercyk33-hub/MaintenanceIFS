@@ -506,7 +506,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
                     {signatures.map((s, i) => (
                       <div key={i} style={{ textAlign: 'center', fontSize: 10.5 }}>
-                        <div style={{ height: 44, borderBottom: '1px dotted #555', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 1 }}>{s.imgs.map((src, k) => <img key={k} src={src} alt="" style={{ maxHeight: Math.floor(26 / Math.max(1, s.imgs.length)), maxWidth: '100%', objectFit: 'contain' }} />)}<span>{s.name || ''}</span></div>
+                        <div style={{ height: 44, borderBottom: '1px dotted #555', display: 'flex', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 4, paddingBottom: 1 }}>{s.imgs.length ? s.imgs.map((src, k) => <img key={k} src={src} alt="" style={{ maxHeight: 40, maxWidth: String(Math.floor(98 / s.imgs.length)) + '%', objectFit: 'contain' }} />) : <span>{s.name || ''}</span>}</div>
                         <div style={{ fontWeight: 600, marginTop: 2 }}>{s.role}</div>
                         <div style={{ fontSize: 9.5 }}>วันที่ <Fill w={62} style={{ fontSize: 9.5 }}>{fmtN(s.date)}</Fill></div>
                       </div>
