@@ -67,6 +67,8 @@ function stepStatus(r, key) {
 // The role that must act before key is still pending (null = it is key's turn).
 function blockingRole(r, key) {
   if (isLegacy(r)) return null;
+  // QA ประเมิน กับ Safety ประเมิน: ใครก่อนก็ได้ (ไม่รอกัน) — ส่วน 'QA อนุมัติซ่อม' ต้องรอทั้งสองขั้นผ่านก่อน
+  if (key !== 'qaApprove') return null;
   for (const role of APPROVAL_ROLES) {
     if (role.key === key) return null;
     if (stepStatus(r, role.key) !== 'approved') return role;
@@ -423,7 +425,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
         <div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }}>เลือกบทบาทที่อนุมัติ</div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-dim)', marginBottom: 8 }}>
-            ลำดับอนุมัติ (หลังช่างประเมินแนวทางซ่อมแล้ว): QA ประเมินความเสี่ยง → Safety ประเมินความเสี่ยง → QA อนุมัติซ่อม
+            ลำดับอนุมัติ (หลังช่างประเมินแนวทางซ่อมแล้ว): QA และ Safety ประเมินความเสี่ยง (ใครก่อนก็ได้) → QA อนุมัติซ่อม
             {nextApprovalRole(request) && <> · <b>ถึงคิว: {nextApprovalRole(request).label}</b></>}
           </div>
           <div className="flex gap-2 flex-wrap">
