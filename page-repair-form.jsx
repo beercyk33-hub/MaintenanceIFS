@@ -212,8 +212,10 @@ function RepairFormSheet({ request, history, onClose }) {
     { role: 'ผู้จัดการทั่วไป',          ...sig('coo') },
   ];
   // ลายเซ็นจริง (ถ้าผู้ดูแลเพิ่มไว้) — แสดงเฉพาะเมื่อมีชื่อผู้ลงนามจริง; ช่างจะขึ้นเมื่อซ่อมเสร็จแล้วเท่านั้น
-  signatures.forEach(s => { s.imgs = (window.Sigs && s.name && !(s.role === 'ช่างซ่อมบำรุง' && !closed)) ? window.Sigs.imgsFor(s.name) : []; });
-  const sigInline = (name) => { const a = (window.Sigs && name) ? window.Sigs.imgsFor(name) : []; return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, verticalAlign: 'middle', marginLeft: 6 }} /> : null; };
+  // ช่อง 'ผู้แจ้ง' รับผู้ที่มีหน้าที่เขียนใบแจ้งซ่อม/ตรวจรับงาน, ช่อง 'QA / Safety' รับผู้ที่มีหน้าที่ประเมิน/ตรวจรับงาน (ผู้ที่ไม่ได้ตั้งหน้าที่ไว้ขึ้นได้ทุกช่อง)
+  const slotDuties = { 'ผู้แจ้ง': ['report', 'accept'], 'QA / Safety': ['assess', 'accept'] };
+  signatures.forEach(s => { s.imgs = (window.Sigs && s.name && !(s.role === 'ช่างซ่อมบำรุง' && !closed)) ? window.Sigs.imgsFor(s.name, slotDuties[s.role] || null) : []; });
+  const sigInline = (name, duties) => { const a = (window.Sigs && name) ? window.Sigs.imgsFor(name, duties || null) : []; return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, verticalAlign: 'middle', marginLeft: 6 }} /> : null; };
 
   return ReactDOM.createPortal(
     <div style={{
@@ -533,7 +535,7 @@ function RepairFormSheet({ request, history, onClose }) {
                 <div style={{ flex: 1 }}>
                   <div>หมายเหตุ : ......................................................................................</div>
                   <div style={{ marginTop: 18 }}>ผู้นำเข้า (ช่างซ่อมบำรุง) : <b>{h.technician || r.assignee || ''}</b>{sigInline(h.technician || r.assignee)}</div>
-                  <div style={{ marginTop: 14 }}>ผู้ตรวจสอบ (เจ้าของพื้นที่) : <b>{(acc.reporter && acc.reporter.status === 'accepted') ? acc.reporter.name : ''}</b>{sigInline((acc.reporter && acc.reporter.status === 'accepted') ? acc.reporter.name : '')}</div>
+                  <div style={{ marginTop: 14 }}>ผู้ตรวจสอบ (เจ้าของพื้นที่) : <b>{(acc.reporter && acc.reporter.status === 'accepted') ? acc.reporter.name : ''}</b>{sigInline((acc.reporter && acc.reporter.status === 'accepted') ? acc.reporter.name : '', ['accept'])}</div>
                 </div>
                 <div style={{ width: 200 }}>
                   <div style={{ fontWeight: 800, textDecoration: 'underline', marginBottom: 4 }}>หมายเลขประจำกล่องช่าง</div>
