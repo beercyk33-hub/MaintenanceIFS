@@ -78,6 +78,7 @@ const NAV = [
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
   { key: 'assign',       label: 'มอบหมายงานช่าง',     icon: 'user',     adminOnly: true },
   { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true },
+  { key: 'signatures',   label: 'ลายเซ็น',            icon: 'user',     adminOnly: true, engOnly: true },
   { key: 'mywork',       label: 'งานของช่าง (ดูแทน)',  icon: 'user',     roles: ['Admin'] },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar'  },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
@@ -428,6 +429,7 @@ function App() {
     case 'iot':          page = <window.PageIoT {...props} />; break;
     case 'assign':       page = <window.PageAssign {...props} />; break;
     case 'techstatus':   page = window.__engAdmin ? <window.PageTechStatus {...props} /> : <window.PageDashboard {...props} />; break;
+    case 'signatures':   page = window.__engAdmin ? <window.PageSignatures {...props} /> : <window.PageDashboard {...props} />; break;
     case 'myjobs':       page = <window.PageMyJobs {...props} />; break;
     case 'mywork':       page = <window.PageMyWork {...props} />; break;
     case 'admin':        page = adminUnlocked ? <window.PageAdmin {...props} /> : null; break;
