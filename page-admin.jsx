@@ -214,7 +214,7 @@ function AdminUsers({ db, setDb }) {
   };
 
   // แผนก: ใช้กำหนดว่าผู้แจ้งซ่อมเห็นพื้นที่ไหน (PD = PRP PRC PRB UHT)
-  const DEPTS = ['PD (ฝ่ายผลิต)', 'WH', 'QA/QC', 'HR', 'R&D', 'ACC', 'Office', 'Safety', 'ENV', 'Eng'];
+  const DEPTS = ['PD (ฝ่ายผลิต)', 'WH', 'QA/QC', 'HR', 'R&D', 'ACC', 'Office', 'ฝ่ายจัดซื้อ', 'Safety', 'ENV', 'Eng'];
   const deptOpts = (cur) => '<option value="">— ไม่ระบุ —</option>' + [...DEPTS, ...(cur && !DEPTS.includes(cur) ? [cur] : [])]
     .map(x => '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + x + '</option>').join('');
   const add = async () => {
