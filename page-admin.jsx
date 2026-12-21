@@ -162,6 +162,15 @@ function AdminUsers({ db, setDb }) {
         const okc = await window.cloudRenameUser(merged, old, nu, patch.passwordHash);
         if (!okc) { toast('error', 'เปลี่ยน Username ในระบบกลางไม่สำเร็จ จึงยังไม่ได้เปลี่ยน กรุณาลองอีกครั้ง'); return; }
         merged.synced = true;
+        // บัญชีในตัว (qa, safety, coo ...) มีรหัสเริ่มต้น 1234 อยู่ในทุกเครื่อง จึงต้อง "ปิด" บัญชีเดิมในชีตกลาง ไม่ให้ใครล็อกอินด้วยชื่อเดิมได้อีก
+        if (window.BUILTIN_USERNAMES.includes(old)) {
+          let tomb = false;
+          try {
+            const rnd = Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b => b.toString(16)).join('');
+            tomb = await window.cloudSaveUser({ ...u, username: old, status: 'rejected', passwordHash: await window.hashPassword(old, rnd), approvedBy: me, approvedAt: new Date().toISOString() });
+          } catch (e) {}
+          if (!tomb) toast('warning', 'สร้างผู้ใช้ใหม่แล้ว แต่ปิดบัญชีเดิม (' + old + ') ไม่สำเร็จ บัญชีเดิมยังล็อกอินด้วยรหัส 1234 ได้ กรุณากด "ไม่อนุมัติ" บัญชีเดิมอีกครั้ง');
+        }
       }
       try { if (window.Sigs) await window.Sigs.rename(old, nu); } catch (e) {}
       setDb(prev => ({
@@ -211,7 +220,7 @@ function AdminUsers({ db, setDb }) {
     const cur = (db.users || []).find(x => x.username === username);
     if (!cur) return false;
     const next = { ...cur, ...patch };
-    if (!window.BUILTIN_USERNAMES.includes(username)) {
+    if (username !== 'admin') {
       const ok = await window.cloudSaveUser(next);
       if (!ok && cur.synced === true) { toast('error', 'บันทึกไป Google Sheet ไม่สำเร็จ ลองใหม่อีกครั้ง'); return false; }
       next.synced = ok;
@@ -277,7 +286,7 @@ function AdminUsers({ db, setDb }) {
     const r = await window.Swal.fire({
       title: 'แก้ไขผู้ใช้',
       html:
-        '<input id="u-username" class="swal2-input" placeholder="Username" value="' + String(u.username).replace(/"/g, '&quot;') + '"' + (window.BUILTIN_USERNAMES.includes(u.username) ? ' disabled title="บัญชีระบบเปลี่ยน Username ไม่ได้"' : '') + '/>' +
+        '<input id="u-username" class="swal2-input" placeholder="Username" value="' + String(u.username).replace(/"/g, '&quot;') + '"' + (u.username === 'admin' ? ' disabled title="บัญชี admin เปลี่ยน Username ไม่ได้"' : '') + '/>' +
         '<input id="u-name" class="swal2-input" placeholder="ชื่อ-สกุล" value="' + (u.name||'').replace(/"/g,'&quot;') + '"/>' +
         '<input id="u-password" type="password" class="swal2-input" placeholder="Password ใหม่ (ว่างไว้หากไม่เปลี่ยน)"/>' +
         '<select id="u-role" class="swal2-select">' + ROLES.map(x => `<option value="${x}" ${u.role===x?'selected':''}>${roleLabel(x)}</option>`).join('') + '</select>' +
@@ -289,7 +298,7 @@ function AdminUsers({ db, setDb }) {
         if (p && p.length < 6) { window.Swal.showValidationMessage('รหัสผ่านอย่างน้อย 6 ตัวอักษร'); return false; }
         const nu = (document.getElementById('u-username').value || '').trim().toLowerCase();
         if (nu !== String(u.username).toLowerCase()) {
-          if (window.BUILTIN_USERNAMES.includes(u.username)) { window.Swal.showValidationMessage('บัญชีระบบเปลี่ยน Username ไม่ได้'); return false; }
+          if (u.username === 'admin') { window.Swal.showValidationMessage('บัญชี admin เปลี่ยน Username ไม่ได้'); return false; }
           if (u.username === me) { window.Swal.showValidationMessage('เปลี่ยน Username ของตัวเองที่เมนู "ตั้งค่าความเป็นส่วนตัว"'); return false; }
           if (!/^[a-z0-9_.]{4,20}$/.test(nu)) { window.Swal.showValidationMessage('Username: อังกฤษ/ตัวเลข/_/. ยาว 4–20 ตัว'); return false; }
           if (window.BUILTIN_USERNAMES.includes(nu) || (db.users || []).some(x => String(x.username).toLowerCase() === nu)) { window.Swal.showValidationMessage('Username นี้มีอยู่แล้ว'); return false; }
