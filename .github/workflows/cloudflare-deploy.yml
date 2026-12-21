@@ -1,0 +1,45 @@
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main, cloudflare]
+  workflow_dispatch:
+
+# Only the latest push per branch matters.
+concurrency:
+  group: cloudflare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Precompile JSX (faster start on phones)
+        run: |
+          npm install --no-save esbuild
+          for f in *.jsx; do npx esbuild "$f" --target=es2017 --outfile="${f%.jsx}.js" --log-level=warning; done
+          sed -i -E '/babel\.min\.js/d; s#type="text/babel" data-presets="react" src="([A-Za-z0-9_-]+)\.jsx#src="\1.js#' index.html
+          if grep -q 'text/babel' index.html; then echo "babel tag left"; exit 1; fi
+
+      - name: Assemble site
+        run: |
+          mkdir dist
+          cp index.html sw.js _headers dist/
+          cp *.js dist/
+          cp -r assets dist/
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4 pages project create maintenance-ifs --production-branch=main || true
+          npx --yes wrangler@4 pages deploy dist --project-name=maintenance-ifs --branch="${GITHUB_REF_NAME}" --commit-dirty=true
