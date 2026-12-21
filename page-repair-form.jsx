@@ -214,7 +214,8 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   // ---- ใบแนบ EN-Rec.119-9 : แนบเมื่อ QA ประเมินว่า 'พบ' เหตุการณ์ที่อาจก่อให้เกิดการปนเปื้อน ----
   const qaA = (ap.qaRisk && ap.qaRisk.assess) || {};
   const sfA = (ap.safety && ap.safety.assess) || {};
-  const hasContam = qaA.found === 'พบ';
+  const goldenOn = qaGolden ? qaGolden === 'จำเป็น' : goldenNeeded;   // ติ๊ก 10 GOLDEN RULES = จำเป็น
+  const hasContam = goldenOn || qaA.found === 'พบ';
   const CF_CLEAN = ['ใช้น้ำล้างจนไม่มีสิ่งตกค้าง', 'ใช้ไม้กวาด', 'ใช้สเปรย์แอลกอฮอล์และเช็ดด้วยทิชชู'];
   const CF_AREA = ['พื้นที่ปฏิบัติงานสะอาด ไม่มีเศษวัสดุตกค้าง', 'อุปกรณ์ / เครื่องมือครบ ไม่มีชิ้นส่วนตกหล่น', 'เครื่องจักรสะอาด พร้อมใช้งาน', 'ไม่มีเครื่องมือ / ชิ้นส่วนหลงเหลือในเครื่องจักร'];
   const CF_BIO = ['CIP', 'SIP', 'สเปรย์แอลกอฮอล์', 'สารฆ่าเชื้อและทำความสะอาด', 'ฆ่าเชื้อโดยใช้น้ำร้อน'];
