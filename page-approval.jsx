@@ -22,6 +22,7 @@ const GOLDEN_RULES = [
 const APPROVAL_ROLES = [
   { key: 'qaRisk',      label: 'QA ประเมินความเสี่ยง', short: 'QA', accent: '#8b3aa7' },
   { key: 'safety',      label: 'Safety (10 Golden Rules)', short: 'Safety', accent: '#a04a00' },
+  { key: 'qaApprove',   label: 'QA อนุมัติซ่อม', short: 'อนุมัติซ่อม', accent: '#1f9d6b' },
 ];
 
 // Risk-assessment topics, taken from the paper form EN-Rec.119-9
@@ -47,6 +48,7 @@ function emptyApprovals() {
   return {
     qaRisk:      { status: 'pending', name: '', date: '', note: '', riskLevel: '' },
     safety:      { status: 'pending', name: '', date: '', note: '', goldenRules: Array(10).fill(false) },
+    qaApprove:   { status: 'pending', name: '', date: '', note: '' },
   };
 }
 
@@ -55,7 +57,13 @@ function isLegacy(r) {
   return !r || !r.approvals || r.approvals.legacy === true;
 }
 // Sequence helpers (order of APPROVAL_ROLES is the order of approval).
-function stepStatus(r, key) { return (r && r.approvals && r.approvals[key] && r.approvals[key].status) || 'pending'; }
+function stepStatus(r, key) {
+  const raw = (r && r.approvals && r.approvals[key] && r.approvals[key].status) || '';
+  if (raw) return raw;
+  // ใบงานที่ผ่าน QA + Safety ไปแล้วก่อนมีขั้น 'QA อนุมัติซ่อม' ถือว่าขั้นนี้ผ่าน (ไม่ให้งานเดิมที่รอรับงานอยู่ย้อนกลับ)
+  if (key === 'qaApprove' && r && r.approvals && r.approvals.safety && r.approvals.safety.status === 'approved' && r.status !== 'รออนุมัติ' && r.status !== 'ถูกปฏิเสธ') return 'approved';
+  return 'pending';
+}
 // The role that must act before key is still pending (null = it is key's turn).
 function blockingRole(r, key) {
   if (isLegacy(r)) return null;
@@ -93,11 +101,11 @@ function assessLines(key, slot) {
 }
 function isFullyApproved(r) {
   if (isLegacy(r)) return true;
-  return APPROVAL_ROLES.every(role => r.approvals[role.key]?.status === 'approved');
+  return APPROVAL_ROLES.every(role => stepStatus(r, role.key) === 'approved');
 }
 function isRejected(r) {
   if (isLegacy(r)) return false;
-  return APPROVAL_ROLES.some(role => r.approvals[role.key]?.status === 'rejected');
+  return APPROVAL_ROLES.some(role => stepStatus(r, role.key) === 'rejected');
 }
 // โฟลว์ใหม่: แจ้งซ่อม → แอดมินมอบหมาย → ช่างประเมิน (assessedAt) → QA → Safety อนุมัติ → ช่างซ่อม
 // ใบงานจะอยู่ในขั้น "รออนุมัติ" ที่ QA/Safety ได้ก็ต่อเมื่อช่างประเมินและส่งมาแล้วเท่านั้น
@@ -108,7 +116,7 @@ function approvalProgress(r) {
   if (isLegacy(r)) return { approved: APPROVAL_ROLES.length, total: APPROVAL_ROLES.length, pending: 0, rejected: 0 };
   let approved = 0, rejected = 0, pending = 0;
   for (const role of APPROVAL_ROLES) {
-    const s = r.approvals[role.key]?.status;
+    const s = stepStatus(r, role.key);
     if (s === 'approved') approved++;
     else if (s === 'rejected') rejected++;
     else pending++;
@@ -415,7 +423,7 @@ const ApprovalDialog = ({ request, onClose, onSubmit, currentUser }) => {
         <div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 6 }}>เลือกบทบาทที่อนุมัติ</div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-dim)', marginBottom: 8 }}>
-            ลำดับอนุมัติ (หลังช่างประเมินแนวทางซ่อมแล้ว): QA ประเมินความเสี่ยง → Safety ประเมินความเสี่ยง
+            ลำดับอนุมัติ (หลังช่างประเมินแนวทางซ่อมแล้ว): QA ประเมินความเสี่ยง → Safety ประเมินความเสี่ยง → QA อนุมัติซ่อม
             {nextApprovalRole(request) && <> · <b>ถึงคิว: {nextApprovalRole(request).label}</b></>}
           </div>
           <div className="flex gap-2 flex-wrap">
@@ -659,8 +667,65 @@ function applyAcceptance(r, key, ok, note, user, checks) {
   return all ? { ...r, acceptance: acc, status: 'ซ่อมเสร็จ', completedAt: now } : { ...r, acceptance: acc };
 }
 
+// ---- เมนู 'อนุมัติซ่อม' สำหรับ QA : QA กดอนุมัติซ่อมหลัง QA + Safety ประเมินครบ แล้วงานจึงไปที่ช่าง ----
+function PageQaApprove({ db, setDb, currentUser }) {
+  const [approving, setApproving] = React.useState(null);
+  const reqs = (db && db.repairRequests) || [];
+  const pending = reqs.filter(r => awaitingApproval(r));
+  const waiting = pending.filter(r => { const n = nextApprovalRole(r); return n && n.key === 'qaApprove'; });
+  const earlier = pending.filter(r => { const n = nextApprovalRole(r); return n && n.key !== 'qaApprove'; });
+  const recent = reqs.filter(r => r.approvals && r.approvals.qaApprove && r.approvals.qaApprove.status === 'approved')
+    .sort((a, b) => String(b.approvals.qaApprove.date || '').localeCompare(String(a.approvals.qaApprove.date || ''))).slice(0, 10);
+  const onSubmit = (roleKey, slot) => {
+    if (!approving) return;
+    const next = applyApproval(approving, roleKey, slot);
+    setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(r => r.id === next.id ? next : r) }));
+    toast('success', slot.status === 'approved' ? 'อนุมัติเรียบร้อย' : 'บันทึกการปฏิเสธแล้ว');
+    setApproving(slot.status === 'rejected' || isFullyApproved(next) ? null : next);
+  };
+  const open = (r) => { if (!currentUser) { window.__requestLogin && window.__requestLogin('กรุณาเข้าสู่ระบบเพื่ออนุมัติซ่อม'); return; } setApproving(r); };
+  const Item = ({ r, action }) => (
+    <div className="glass-soft rounded-xl p-3 flex flex-wrap items-center gap-3">
+      <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ fontWeight: 700 }}>{r.id} · {r.machineId} {r.machineName}</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>{r.symptom}</div>
+        <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>ผู้แจ้ง {r.reporter || '-'} · พื้นที่ {r.area || '-'}{r.assignee ? ' · ช่าง ' + r.assignee : ''}</div>
+      </div>
+      <ApprovalDots request={r} />
+      {action}
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="glass rounded-3xl p-5">
+        <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>อนุมัติซ่อม (QA)</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>เมื่อ QA และ Safety ประเมินความเสี่ยงครบแล้ว QA กดอนุมัติซ่อมที่นี่ จากนั้นระบบจะแจ้งช่างที่รับผิดชอบให้เข้าซ่อม</div>
+      </div>
+      <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+        <div style={{ fontWeight: 700 }}>รอ QA อนุมัติซ่อม <span className="tag tag-warn">{waiting.length}</span></div>
+        {waiting.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รออนุมัติซ่อม</div>}
+        {waiting.map(r => <Item key={r.id} r={r} action={<button className="btn btn-primary btn-sm" onClick={() => open(r)}>อนุมัติซ่อม</button>} />)}
+      </div>
+      {earlier.length > 0 && (
+        <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+          <div style={{ fontWeight: 700 }}>ยังรอขั้นก่อนหน้า (QA / Safety ประเมินความเสี่ยง) <span className="tag">{earlier.length}</span></div>
+          {earlier.map(r => <Item key={r.id} r={r} action={<span style={{ fontSize: '0.75rem', color: 'var(--ink-faint)' }}>รอ {(nextApprovalRole(r) || {}).label}</span>} />)}
+        </div>
+      )}
+      {recent.length > 0 && (
+        <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+          <div style={{ fontWeight: 700 }}>อนุมัติซ่อมแล้วล่าสุด</div>
+          {recent.map(r => <Item key={r.id} r={r} action={<span style={{ fontSize: '0.75rem', color: '#34e3a5' }}>{r.approvals.qaApprove.name} · {r.approvals.qaApprove.date}</span>} />)}
+        </div>
+      )}
+      {approving && <ApprovalDialog request={approving} currentUser={currentUser} onClose={() => setApproving(null)} onSubmit={onSubmit} />}
+    </div>
+  );
+}
+
 // Export to window globals
 Object.assign(window, {
+  PageQaApprove,
   ACCEPT_ROLES, emptyAcceptance, acceptanceProgress, acceptSlots, startAcceptance, applyAcceptance,
   GOLDEN_RULES, APPROVAL_ROLES, RISK_LEVELS, blockingRole, nextApprovalRole,
   emptyApprovals, isLegacy, isFullyApproved, isRejected, approvalProgress, awaitingApproval,
