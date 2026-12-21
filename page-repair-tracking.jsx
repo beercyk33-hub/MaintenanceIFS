@@ -299,7 +299,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
           <window.RepairFormSheet
             request={formSheet}
             history={db.repairHistory.find(h => h.requestId === formSheet.id)}
-            onClose={() => setFormSheet(null)}
+            onClose={() => setFormSheet(null)} setDb={setDb} currentUser={currentUser}
           />
         )}
 
@@ -416,7 +416,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
         <window.RepairFormSheet
           request={formSheet}
           history={db.repairHistory.find(h => h.requestId === formSheet.id)}
-          onClose={() => setFormSheet(null)}
+          onClose={() => setFormSheet(null)} setDb={setDb} currentUser={currentUser}
         />
       )}
 
