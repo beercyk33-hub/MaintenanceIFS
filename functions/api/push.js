@@ -18,7 +18,12 @@ function initEnv(env, req) {
 const FRESH_MS = 30 * 60 * 1000;           // a change older than this is not announced
 const MAX_SENDS = 40;                      // Workers free plan: 50 subrequests per call (sheet reads use a few)
 const APPR = { qaRisk: 'QA', safety: 'Safety', qaApprove: 'QA อนุมัติซ่อม' };
-const NEXT = { qaRisk: 'Safety', safety: 'QA อนุมัติซ่อม' };   // approval order (QA -> Safety)
+const NEXT = { qaRisk: 'Safety', safety: 'QA' };   // QA / Safety ประเมินก่อน-หลังก็ได้
+function bothAssessed(row) {
+  let ap = {};
+  try { ap = JSON.parse(row.approvals || '{}') || {}; } catch (e) {}
+  return !!(ap.qaRisk && ap.qaRisk.status === 'approved' && ap.safety && ap.safety.status === 'approved');
+}   // approval order (QA -> Safety)
 
 const te = new TextEncoder();
 const b64u = (buf) => { const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -119,12 +124,12 @@ function buildMessage(ev, row) {
   switch (ev.kind) {
     case 'new':    return { title: 'ใบแจ้งซ่อมใหม่ ' + id, body: what + sym + (row.urgency ? ' (' + row.urgency + ')' : '') + (row.assignee ? ' · รอช่าง ' + row.assignee + ' ประเมินหน้างาน' : ' · รอแอดมินมอบหมายช่าง') };
     case 'status':
-      if (ev.st === 'รออนุมัติ') return { title: id + ' รอ QA ประเมินความเสี่ยง', body: what + (row.assignee ? ' · ช่าง ' + row.assignee + ' ประเมินแล้ว' : '') + ' · รอประเมินความเสี่ยงและอนุมัติ' };
+      if (ev.st === 'รออนุมัติ') return { title: id + ' รอ QA / Safety ประเมินความเสี่ยง', body: what + (row.assignee ? ' · ช่าง ' + row.assignee + ' ประเมินแล้ว' : '') + ' · รอประเมินความเสี่ยงและอนุมัติ' };
       if (ev.st === 'รอรับงาน') return { title: id + ' QA อนุมัติซ่อมแล้ว', body: what + (row.assignee ? ' · ช่าง ' + row.assignee : '') + ' · เข้าซ่อมและบันทึกการซ่อมได้' };
       if (ev.st === 'รอตรวจรับงาน') return { title: id + ' ซ่อมเสร็จ รอตรวจรับงาน', body: what + ' · ช่างซ่อมเสร็จแล้ว รอผู้แจ้งซ่อม / QA / Safety ตรวจรับงาน' };
       return { title: id + ' เปลี่ยนสถานะ', body: (what ? what + ' → ' : '') + (row.status || '') };
     case 'assign': return { title: id + ' มอบหมายงานให้ ' + (row.assignee || '-'), body: what + ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม' };
-    case 'approve': return { title: id + ' · ' + APPR[ev.k] + ' อนุมัติแล้ว', body: what + (NEXT[ev.k] ? ' · ส่งต่อให้ ' + NEXT[ev.k] + (ev.k === 'safety' ? ' กดอนุมัติซ่อม' : ' ประเมิน/อนุมัติ') : ' · อนุมัติครบแล้ว ช่างเข้าซ่อมและบันทึกการซ่อมได้') };
+    case 'approve': return { title: id + ' · ' + APPR[ev.k] + ' อนุมัติแล้ว', body: what + (ev.k !== 'qaApprove' && bothAssessed(row) ? ' · ประเมินครบแล้ว ส่งต่อให้ QA กดอนุมัติซ่อม' : NEXT[ev.k] ? ' · รอ ' + NEXT[ev.k] + ' ประเมิน' : ' · อนุมัติครบแล้ว ช่างเข้าซ่อมและบันทึกการซ่อมได้') };
     case 'reject': return { title: id + ' · ' + APPR[ev.k] + ' ไม่อนุมัติ', body: what + ' · ให้ช่างแก้ไขแล้วส่งใหม่' };
     case 'record': return { title: 'บันทึกการซ่อม ' + id, body: what };
     default: return null;
@@ -159,11 +164,13 @@ function audienceOf(ev, row) {
   switch (ev.kind) {
     case 'assign': return { roles: ['Admin'], names: [a], areas: ar };
     case 'status':
-      if (ev.st === 'รออนุมัติ') return { roles: ['Admin', 'QA'] };
+      if (ev.st === 'รออนุมัติ') return { roles: ['Admin', 'QA', 'Safety'] };
       if (ev.st === 'รอตรวจรับงาน') return { roles: ['Admin', 'QA', 'Safety'], names: [a], areas: ar };
       if (ev.st === 'ถูกปฏิเสธ' || ev.st === 'รอรับงาน') return { roles: ['Admin'], names: [a], areas: ar };
       return { roles: ['Admin'], areas: ar };
-    case 'approve': return ev.k === 'qaRisk' ? { roles: ['Admin', 'Safety'] } : ev.k === 'safety' ? { roles: ['Admin', 'QA'] } : { roles: ['Admin'], names: [a] };
+    case 'approve':
+      if (ev.k === 'qaApprove') return { roles: ['Admin'], names: [a] };
+      return bothAssessed(row) ? { roles: ['Admin', 'QA'] } : { roles: ['Admin', ev.k === 'qaRisk' ? 'Safety' : 'QA'] };
     case 'reject': return { roles: ['Admin'], names: [a] };
     default: return { roles: ['Admin'], areas: ar };
   }
