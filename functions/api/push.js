@@ -198,17 +198,7 @@ export async function onRequest(context) {
 
   let body;
   try { body = await req.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
-  const actorSub = String(body.actorSub || '');
-  if (body.diag) {
-    const rows = (await sheetList('PushSubs')).filter(s => s.endpoint && String(s.username || '').toLowerCase() === String(body.diag).toLowerCase());
-    const out = [];
-    const pl = JSON.stringify({ title: 'ทดสอบแจ้งเตือน', body: 'ถ้าเห็นข้อความนี้ แสดงว่า push ใช้ได้', tag: 'diag', url: SITE });
-    for (const s of rows.slice(0, 5)) {
-      let host = '';
-      try { host = new URL(s.endpoint).host; const r = await sendOne(s, pl, keys); out.push({ role: s.role, host, status: r }); } catch (e) { out.push({ role: s.role, host, err: String(e.message).slice(0, 120) }); }
-    }
-    return json({ ok: true, diag: out });
-  }          // the device that made the change does not need to be told
+  const actorSub = String(body.actorSub || '');          // the device that made the change does not need to be told
   const events = (Array.isArray(body.events) ? body.events : []).slice(0, 6);
   if (!events.length) return json({ ok: true, sent: 0 });
 
