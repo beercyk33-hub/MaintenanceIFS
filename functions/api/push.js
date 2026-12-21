@@ -198,7 +198,17 @@ export async function onRequest(context) {
 
   let body;
   try { body = await req.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
-  const actorSub = String(body.actorSub || '');          // the device that made the change does not need to be told
+  const actorSub = String(body.actorSub || '');
+  if (body.diag) {
+    const rows = (await sheetList('PushSubs')).filter(s => s.endpoint && String(s.username || '').toLowerCase() === String(body.diag).toLowerCase());
+    const out = [];
+    const pl = JSON.stringify({ title: 'ทดสอบแจ้งเตือน', body: 'ถ้าเห็นข้อความนี้ แสดงว่า push ใช้ได้', tag: 'diag', url: SITE });
+    for (const s of rows.slice(0, 5)) {
+      let host = '';
+      try { host = new URL(s.endpoint).host; const r = await sendOne(s, pl, keys); out.push({ role: s.role, host, status: r }); } catch (e) { out.push({ role: s.role, host, err: String(e.message).slice(0, 120) }); }
+    }
+    return json({ ok: true, diag: out });
+  }          // the device that made the change does not need to be told
   const events = (Array.isArray(body.events) ? body.events : []).slice(0, 6);
   if (!events.length) return json({ ok: true, sent: 0 });
 
@@ -244,17 +254,19 @@ export async function onRequest(context) {
 
   const dead = [];
   let sent = 0, budget = MAX_SENDS;
+  const stats = {};
   for (const m of msgs) {
     const payload = JSON.stringify({ title: m.title, body: m.body, tag: 'req-' + m.reqId, url: SITE, reqId: m.reqId });
     await Promise.all(pick(m).slice(0, Math.max(0, budget)).map(async (s) => {
       budget--;
       try {
-        const st = await sendOne(s, payload, keys);
+        const st = await sendOne(s, payload, keys).catch(e => { const k = 'err:' + String(e.message).slice(0, 80); stats[k] = (stats[k] || 0) + 1; return 0; });
         if (st === 404 || st === 410) dead.push(String(s.id));
         else if (st >= 200 && st < 300) sent++;
+        stats[st] = (stats[st] || 0) + 1;
       } catch (e) {}
     }));
   }
   await sheetRemove('PushSubs', [...new Set(dead)]);
-  return json({ ok: true, sent, events: msgs.length, subs: targets.length, removed: dead.length });
+  return json({ ok: true, sent, events: msgs.length, subs: targets.length, removed: dead.length, stats });
 }
