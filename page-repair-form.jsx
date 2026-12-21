@@ -30,6 +30,8 @@ function RepairFormSheet({ request, history, onClose }) {
   const calcZoom = () => Math.min(1, Math.max(0.3, (window.innerWidth - 16) / 794));
   const [zoom, setZoom] = React.useState(calcZoom);
   const [capturing, setCapturing] = React.useState(false);
+  const [, setSigTick] = React.useState(0);
+  React.useEffect(() => { if (window.Sigs) window.Sigs.load().then(() => setSigTick(x => x + 1)); }, []);
   React.useEffect(() => {
     const on = () => setZoom(calcZoom());
     window.addEventListener('resize', on);
@@ -209,6 +211,9 @@ function RepairFormSheet({ request, history, onClose }) {
     { role: 'ผจก.ซ่อมบำรุง/วิศวกรรม',   ...sig('deptManager') },
     { role: 'ผู้จัดการทั่วไป',          ...sig('coo') },
   ];
+  // ลายเซ็นจริง (ถ้าผู้ดูแลเพิ่มไว้) — แสดงเฉพาะเมื่อมีชื่อผู้ลงนามจริง; ช่างจะขึ้นเมื่อซ่อมเสร็จแล้วเท่านั้น
+  signatures.forEach(s => { s.imgs = (window.Sigs && s.name && !(s.role === 'ช่างซ่อมบำรุง' && !closed)) ? window.Sigs.imgsFor(s.name) : []; });
+  const sigInline = (name) => { const a = (window.Sigs && name) ? window.Sigs.imgsFor(name) : []; return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, verticalAlign: 'middle', marginLeft: 6 }} /> : null; };
 
   return ReactDOM.createPortal(
     <div style={{
@@ -428,7 +433,7 @@ function RepairFormSheet({ request, history, onClose }) {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
                     {signatures.map((s, i) => (
                       <div key={i} style={{ textAlign: 'center', fontSize: 10.5 }}>
-                        <div style={{ height: 30, borderBottom: '1px dotted #555', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 1 }}>{s.name || ''}</div>
+                        <div style={{ height: 44, borderBottom: '1px dotted #555', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 1 }}>{s.imgs.map((src, k) => <img key={k} src={src} alt="" style={{ maxHeight: Math.floor(26 / Math.max(1, s.imgs.length)), maxWidth: '100%', objectFit: 'contain' }} />)}<span>{s.name || ''}</span></div>
                         <div style={{ fontWeight: 600, marginTop: 2 }}>{s.role}</div>
                         <div style={{ fontSize: 9.5 }}>วันที่ <Fill w={62} style={{ fontSize: 9.5 }}>{fmtN(s.date)}</Fill></div>
                       </div>
@@ -527,8 +532,8 @@ function RepairFormSheet({ request, history, onClose }) {
               <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', gap: 16, fontSize: 10.5 }}>
                 <div style={{ flex: 1 }}>
                   <div>หมายเหตุ : ......................................................................................</div>
-                  <div style={{ marginTop: 18 }}>ผู้นำเข้า (ช่างซ่อมบำรุง) : <b>{h.technician || r.assignee || ''}</b></div>
-                  <div style={{ marginTop: 14 }}>ผู้ตรวจสอบ (เจ้าของพื้นที่) : <b>{(acc.reporter && acc.reporter.status === 'accepted') ? acc.reporter.name : ''}</b></div>
+                  <div style={{ marginTop: 18 }}>ผู้นำเข้า (ช่างซ่อมบำรุง) : <b>{h.technician || r.assignee || ''}</b>{sigInline(h.technician || r.assignee)}</div>
+                  <div style={{ marginTop: 14 }}>ผู้ตรวจสอบ (เจ้าของพื้นที่) : <b>{(acc.reporter && acc.reporter.status === 'accepted') ? acc.reporter.name : ''}</b>{sigInline((acc.reporter && acc.reporter.status === 'accepted') ? acc.reporter.name : '')}</div>
                 </div>
                 <div style={{ width: 200 }}>
                   <div style={{ fontWeight: 800, textDecoration: 'underline', marginBottom: 4 }}>หมายเลขประจำกล่องช่าง</div>
