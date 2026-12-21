@@ -447,6 +447,13 @@ function MHPaginate(rows) {
   if (cur.length || !pages.length) pages.push({ rows: cur, used });
   return pages.map(p => ({ rows: p.rows, blank: Math.max(0, Math.floor((BUDGET - p.used) / MINH)) }));
 }
+// ลายเซ็นผู้ปฏิบัติงาน (ถ้ามี) แสดงต่อท้ายชื่อในบรรทัดเดียวกัน เพื่อไม่ให้แถวสูงขึ้นจนล้นหน้า
+function MHSigImg(who) {
+  try {
+    const a = window.Sigs ? window.Sigs.imgsFor(who) : [];
+    return a.length ? ' <img src="' + a[0] + '" style="height:15px;max-width:60px;object-fit:contain;vertical-align:middle"/>' : '';
+  } catch (e) { return ''; }
+}
 function MHLedgerPageHtml(pg) {
   const esc = (t) => String(t === undefined || t === null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const m = pg.m, bd = '1px solid #222';
@@ -460,7 +467,7 @@ function MHLedgerPageHtml(pg) {
       cell(esc(MHDate(x.date))) +
       cell(x.kind === 'repair' ? '✓' : '', ck) +
       cell(x.kind === 'pm' ? '✓' : '', ck) +
-      cell(esc(x.who)) +
+      cell(esc(x.who) + MHSigImg(x.who)) +
       cell(esc(x.desc)) +
       cell(esc(x.parts)) +
       cell(x.ok ? '✓' : '', ck) +
@@ -480,6 +487,7 @@ function MHLedgerPageHtml(pg) {
     '<tbody>' + body + '</tbody></table></div>';
 }
 async function MHExportPDF(db, machineIds, title, fileName) {
+  if (window.Sigs) { try { await window.Sigs.load(); } catch (e) {} }
   if (!window.html2canvas || !window.jspdf) { toast('error', 'ไลบรารี PDF ไม่พร้อม'); return; }
   const set = machineIds ? new Set(machineIds) : null;
   const machines = (db.machines || []).filter(m => !set || set.has(m.id)).map(m => ({ m, rows: MHLedgerRows(db, m.id) })).filter(x => x.rows.length);
