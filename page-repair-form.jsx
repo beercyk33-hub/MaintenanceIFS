@@ -23,7 +23,7 @@ function SheetImg({ photo, style }) {
               onError={() => setI(n => n + 1)} style={style} />;
 }
 
-function RepairFormSheet({ request, history, onClose }) {
+function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const sheetRef = React.useRef(null);
   const [downloading, setDownloading] = React.useState(false);
   // Shrink the A4 sheet to fit narrow screens (zoom keeps the layout size right so it scrolls properly).
@@ -41,6 +41,8 @@ function RepairFormSheet({ request, history, onClose }) {
   const r = request || {};
   const h = history || {};
   const closed = r.status === 'ซ่อมเสร็จ';
+  const [cf, setCf] = React.useState(r.contamForm || {});
+  const [cfOpen, setCfOpen] = React.useState(false);
 
   const reqPhotos   = r.photos || [];
   const closePhotosAll = h.photos || [];
@@ -204,6 +206,37 @@ function RepairFormSheet({ request, history, onClose }) {
   const showAcc = closed || r.status === 'รอตรวจรับงาน';
   const dOf = (x) => (x && x.at) ? String(x.at).slice(0, 10) : '';
   const qsNames = [accDone(accQ) ? accQ.name : '', accDone(accS) ? accS.name : ''].filter(Boolean).join(' / ');
+  // ---- ใบแนบ EN-Rec.119-9 : แนบเมื่อ QA ประเมินว่า 'พบ' เหตุการณ์ที่อาจก่อให้เกิดการปนเปื้อน ----
+  const qaA = (ap.qaRisk && ap.qaRisk.assess) || {};
+  const sfA = (ap.safety && ap.safety.assess) || {};
+  const hasContam = qaA.found === 'พบ';
+  const CF_CLEAN = ['ใช้น้ำล้างจนไม่มีสิ่งตกค้าง', 'ใช้ไม้กวาด', 'ใช้สเปรย์แอลกอฮอล์และเช็ดด้วยทิชชู'];
+  const CF_AREA = ['พื้นที่ปฏิบัติงานสะอาด ไม่มีเศษวัสดุตกค้าง', 'อุปกรณ์ / เครื่องมือครบ ไม่มีชิ้นส่วนตกหล่น', 'เครื่องจักรสะอาด พร้อมใช้งาน', 'ไม่มีเครื่องมือ / ชิ้นส่วนหลงเหลือในเครื่องจักร'];
+  const CF_BIO = ['CIP', 'SIP', 'สเปรย์แอลกอฮอล์', 'สารฆ่าเชื้อและทำความสะอาด', 'ฆ่าเชื้อโดยใช้น้ำร้อน'];
+  const CF_PHY = ['ปิดกั้นพื้นที่ที่ทำการซ่อม', 'ปิดคลุมพื้นที่โดยรอบ', 'ไม่มีความเสี่ยงด้านกายภาพ', 'เคลื่อนย้ายวัตถุดิบที่อยู่ในพื้นที่ที่มีความเสี่ยง'];
+  const cfHas = (k, v) => Array.isArray(cf[k]) && cf[k].includes(v);
+  const cfToggle = (k, v) => setCf(p => { const a = Array.isArray(p[k]) ? p[k] : []; return { ...p, [k]: a.includes(v) ? a.filter(x => x !== v) : [...a, v] }; });
+  const cfSave = () => {
+    const next = { ...cf, savedAt: new Date().toISOString(), savedBy: (currentUser && (currentUser.name || currentUser.username)) || '' };
+    setCf(next);
+    if (setDb) setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, contamForm: next } : x) }));
+    setCfOpen(false);
+  };
+  const cSig = (name, duties) => (window.Sigs && name) ? window.Sigs.imgsFor(name, duties || null) : [];
+  const cSigImg = (name, duties) => { const a = cSig(name, duties); return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, maxWidth: 90, objectFit: 'contain', verticalAlign: 'middle', marginLeft: 4 }} /> : null; };
+  const cfRiskA = ((ap.deptManager && ap.deptManager.riskNature) || []).some(v => String(v).trim().charAt(0) === 'A');
+  const cfRiskB = ((ap.deptManager && ap.deptManager.riskNature) || []).some(v => String(v).trim().charAt(0) === 'B');
+  const cfQaName = approved('qaRisk') ? slot('qaRisk').name : '';
+  const cfSfName = approved('safety') ? slot('safety').name : '';
+  const cfDeptName = approved('deptManager') ? slot('deptManager').name : '';
+  const cfOwnerName = (r.accept_dummy, (r.acceptance && r.acceptance.reporter && r.acceptance.reporter.status === 'accepted') ? r.acceptance.reporter.name : (r.reporter || ''));
+  const cfBox = (on, label) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 12, marginBottom: 2 }}>{tBox(on)}<span>{label}</span></span>;
+  const cfSec = (title, tag, children) => (
+    <div style={{ border: '1px solid #222', borderTop: 'none', padding: '4px 8px', fontSize: 10.5 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{title}</b><span style={{ fontSize: 9.5, whiteSpace: 'nowrap' }}>{tag}</span></div>
+      <div style={{ marginTop: 2 }}>{children}</div>
+    </div>
+  );
   const signatures = [
     { role: 'ผู้แจ้ง',                  name: accDone(accR) ? accR.name : r.reporter, date: accDone(accR) ? dOf(accR) : r.date },
     { role: 'QA / Safety',              ...(qsNames ? { name: qsNames, date: dOf(accDone(accS) ? accS : accQ) } : (approved('safety') ? sig('safety') : sig('qaRisk'))) },
@@ -235,6 +268,44 @@ function RepairFormSheet({ request, history, onClose }) {
           <div style={{ fontWeight: 700, color: '#dbe6ff' }}>ใบแจ้งซ่อม / แจ้งดำเนินการ</div>
           <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>{r.id} · {r.machineId}</div>
         </div>
+        {hasContam && setDb && (
+          <button className="btn btn-ghost btn-sm" onClick={() => setCfOpen(true)}>
+            <Icon name="edit" size={14} /> กรอกใบแนบ EN-Rec.119-9
+          </button>
+        )}
+        {cfOpen && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+            <div style={{ background: '#fff', color: '#111', borderRadius: 10, width: 'min(560px, 100%)', maxHeight: '92vh', overflow: 'auto', padding: 16, fontSize: 13 }}>
+              <div style={{ fontWeight: 800, marginBottom: 2 }}>ใบแนบใบแจ้งซ่อม EN-Rec.119-9</div>
+              <div style={{ fontSize: 11, color: '#555', marginBottom: 10 }}>ข้อ 1–6 ดึงจากผลประเมินของ QA / Safety อัตโนมัติ · กรอกข้อ 7–10 หลังซ่อมเสร็จ</div>
+              {[['7. วิธีการทำความสะอาดหลังซ่อมเสร็จ', 'clean', CF_CLEAN], ['8. ตรวจสอบพื้นที่ / อุปกรณ์ / เครื่องจักร / เครื่องมือ', 'area', CF_AREA], ['9. การป้องกันด้านชีวภาพ', 'bio', CF_BIO]].map(([lb, k, opts]) => (
+                <div key={k} style={{ marginBottom: 10 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 3 }}>{lb}</div>
+                  {opts.map(o => (
+                    <label key={o} style={{ display: 'flex', gap: 6, alignItems: 'flex-start', marginBottom: 3, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={cfHas(k, o)} onChange={() => cfToggle(k, o)} style={{ marginTop: 3 }} /><span>{o}</span>
+                    </label>
+                  ))}
+                  {(k === 'clean' || k === 'bio') && (
+                    <input value={cf[k + 'Other'] || ''} onChange={e => setCf(p => ({ ...p, [k + 'Other']: e.target.value }))} placeholder="อื่นๆ (ระบุ)" style={{ width: '100%', border: '1px solid #bbb', borderRadius: 6, padding: '4px 8px' }} />
+                  )}
+                </div>
+              ))}
+              <div style={{ marginBottom: 10 }}>
+                <div style={{ fontWeight: 700, marginBottom: 3 }}>10. อนุมัติให้ใช้พื้นที่ อุปกรณ์ เครื่องจักรหลังจากการซ่อม</div>
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={!!cf.approved} onChange={e => setCf(p => ({ ...p, approved: e.target.checked }))} /> อนุมัติให้ใช้งานได้
+                </label>
+                <input type="date" value={cf.approveDate || ''} onChange={e => setCf(p => ({ ...p, approveDate: e.target.value }))} style={{ marginTop: 4, border: '1px solid #bbb', borderRadius: 6, padding: '4px 8px' }} />
+                <div style={{ fontSize: 11, color: '#555', marginTop: 4 }}>ลายเซ็นเจ้าของพื้นที่ / QA / Safety / ENG ดึงจากชื่อผู้ลงนามในใบแจ้งซ่อมและลายเซ็นที่ผู้ดูแลเพิ่มไว้</div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button className="btn btn-ghost btn-sm" style={{ color: '#111' }} onClick={() => setCfOpen(false)}>ยกเลิก</button>
+                <button className="btn btn-primary btn-sm" onClick={cfSave}>บันทึก</button>
+              </div>
+            </div>
+          </div>
+        )}
         <button className="btn btn-primary btn-sm" disabled={downloading} onClick={downloadPdf}>
           <Icon name={downloading ? 'refresh' : 'download'} size={14} className={downloading ? 'animate-spin' : ''} />
           {downloading ? ' กำลังสร้าง PDF...' : ' ดาวน์โหลด PDF'}
@@ -469,6 +540,60 @@ function RepairFormSheet({ request, history, onClose }) {
                   <PhotoGrid photos={closePhotos} />
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ================= แนบท้าย : EN-Rec.119-9 (เมื่อ QA พบความเสี่ยง) ================= */}
+          {hasContam && (
+            <div style={{ minHeight: '297mm', boxSizing: 'border-box', padding: '8mm 10mm', fontSize: 10.5 }}>
+              <div style={{ border: '1px solid #222', padding: '4px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ fontWeight: 800 }}>Industrial Foods Supply Co., Ltd.</div>
+                <div style={{ textAlign: 'center', fontWeight: 800, fontSize: 12 }}>ระบบการป้องกันและตรวจติดตามสิ่งปนเปื้อน<br />ระหว่างการแก้ไข ติดตั้งหรือซ่อมบำรุง</div>
+                <div style={{ fontWeight: 800 }}>EN-Rec.119-9</div>
+              </div>
+              {cfSec('1. ชื่องาน : ' + (r.title || r.symptom || r.problem || r.description || r.machineName || ''), 'ผจก.แผนก / QA', (
+                <div>
+                  <div>พื้นที่ : {r.area || r.line || r.department || ''} · เครื่องจักร : {r.machineId} {r.machineName} · วันที่ : {fmtN(r.date)} · ใบแจ้งซ่อม {r.id}</div>
+                  <div style={{ marginTop: 2 }}>{cfBox(cfRiskA, 'A เสี่ยงต่อการปนเปื้อนต่อผลิตภัณฑ์ / ทำให้เกิดความเสียหายต่อผลิตภัณฑ์')}{cfBox(cfRiskB, 'B เสี่ยงต่อความปลอดภัยของผู้ปฏิบัติงาน')}</div>
+                  <div style={{ marginTop: 2 }}>ผจก.แผนก : <b>{cfDeptName}</b>{cSigImg(cfDeptName, null)} &nbsp;&nbsp; QA : <b>{cfQaName}</b>{cSigImg(cfQaName, ['assess'])}</div>
+                </div>
+              ))}
+              {cfSec('2. การป้องกันการปนเปื้อนทางด้านกายภาพ', '[QA]', CF_PHY.map(o => <span key={o}>{cfBox(Array.isArray(qaA.physical) && qaA.physical.includes(o), o)}</span>))}
+              {cfSec('3. การป้องกันการปนเปื้อนทางด้านเคมี (มีการใช้สารเคมี)', '[ENG / QA]', (
+                <div>{['สี', 'จารบี', 'น้ำมันเครื่อง', 'น้ำมันเกียร์', 'สารเคมีอื่นๆ', 'ไม่มีการใช้สารเคมี'].map(o => <span key={o}>{cfBox(Array.isArray(qaA.chemical) && qaA.chemical.includes(o), o)}</span>)}{qaA.chemicalOther ? <span>({qaA.chemicalOther})</span> : null}</div>
+              ))}
+              {cfSec('4. การป้องกันด้านบุคคล', '[ENG / QA / Safety]', ['แต่งกายถูกสุขลักษณะ GMP (เสื้อคลุม, Hair net, Cover shoe, Mask)', 'ไม่สวมใส่เครื่องประดับลงพื้นที่ผลิต (สร้อย, แหวน, นาฬิกา, ต่างหู, สายสิญจน์)'].map(o => <div key={o}>{cfBox(Array.isArray(qaA.personnel) && qaA.personnel.includes(o), o)}</div>))}
+              {cfSec('5. เหตุการณ์ที่อาจก่อให้เกิดการปนเปื้อน / ไม่ปลอดภัยต่อผู้ปฏิบัติงาน', '[QA / QC] [Safety]', (
+                <div>
+                  <div>การปนเปื้อน : {cfBox(qaA.found === 'พบ', 'พบ')}{cfBox(qaA.found === 'ไม่พบ', 'ไม่พบ')} {qaA.detail ? '— ' + qaA.detail : ''}</div>
+                  <div>ความปลอดภัยผู้ปฏิบัติงาน : {cfBox(sfA.found === 'พบ', 'พบ')}{cfBox(sfA.found === 'ไม่พบ', 'ไม่พบ')} {sfA.detail ? '— ' + sfA.detail : ''}</div>
+                </div>
+              ))}
+              {cfSec('6. ตรวจสอบ / แก้ไขสิ่งที่พบ', '[QA / QC] [Safety]', (
+                <div>
+                  <div>QA : {cfBox(qaA.fixWhen === 'แก้ไขทันที', 'แก้ไขทันที')}{cfBox(qaA.fixWhen === 'หลังการซ่อม', 'หลังการซ่อม')} วิธีการแก้ไข : {qaA.fixMethod || ''}{cSigImg(cfQaName, ['assess'])}</div>
+                  <div>Safety : {cfBox(sfA.fixWhen === 'แก้ไขทันที', 'แก้ไขทันที')}{cfBox(sfA.fixWhen === 'หลังการซ่อม', 'หลังการซ่อม')} วิธีการแก้ไข : {sfA.fixMethod || ''}{cSigImg(cfSfName, ['assess'])}</div>
+                </div>
+              ))}
+              {cfSec('7. วิธีการทำความสะอาดหลังซ่อมเสร็จ', '[ENG / QA / QC]', (
+                <div>{CF_CLEAN.map(o => <span key={o}>{cfBox(cfHas('clean', o), o)}</span>)}{cfBox(!!cf.cleanOther, 'อื่นๆ ' + (cf.cleanOther || ''))}</div>
+              ))}
+              {cfSec('8. ตรวจสอบพื้นที่ / อุปกรณ์ / เครื่องจักร / เครื่องมือ', '[หัวหน้างาน / QA / QC]', CF_AREA.map(o => <div key={o}>{cfBox(cfHas('area', o), o)}</div>))}
+              {cfSec('9. การป้องกันด้านชีวภาพ', '[หัวหน้างาน / QA / QC]', (
+                <div>{CF_BIO.map(o => <span key={o}>{cfBox(cfHas('bio', o), o)}</span>)}{cf.bioOther ? <span>อื่นๆ {cf.bioOther}</span> : null}</div>
+              ))}
+              {cfSec('10. อนุมัติให้ใช้พื้นที่ อุปกรณ์ เครื่องจักรหลังจากการซ่อม', cf.approveDate ? 'วันที่ ' + fmtN(cf.approveDate) : '', (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, textAlign: 'center', marginTop: 4 }}>
+                  {[['เจ้าของพื้นที่', cfOwnerName, ['accept']], ['QA / QC', cfQaName, ['assess']], ['Safety (B)', cfSfName, ['assess']], ['ENG', cfDeptName, null]].map(([role, nm, du]) => (
+                    <div key={role}>
+                      <div style={{ height: 40, borderBottom: '1px dotted #555', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 1 }}>{cf.approved ? cSigImg(nm, du) : null}</div>
+                      <div style={{ fontSize: 10 }}>{role}</div>
+                      <div style={{ fontSize: 10, minHeight: 14 }}>{cf.approved ? nm : ''}</div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              <div style={{ marginTop: 6, fontSize: 9.5, textAlign: 'right' }}>Effective date : 17/10/25_1/1</div>
             </div>
           )}
 
