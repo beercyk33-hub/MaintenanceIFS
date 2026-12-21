@@ -126,6 +126,11 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
       lineHeight: 1.25, ...style,
     }}>{children || ' '}</span>
   );
+  // ช่องชื่อผู้ลงนาม : ถ้ามีลายเซ็นในระบบให้แสดงเป็นลายเซ็นแทนชื่อ
+  const SigFill = ({ name, w, duties }) => {
+    const a = (window.Sigs && name) ? window.Sigs.imgsFor(name, duties || null) : [];
+    return <Fill w={w} style={{ verticalAlign: 'bottom' }}>{a.length ? a.map((src, k) => <img key={k} src={src} alt="" style={{ maxHeight: 30, maxWidth: Math.floor((w || 100) / a.length), objectFit: 'contain', verticalAlign: 'bottom' }} />) : name}</Fill>;
+  };
   // multi-line text over ruled lines
   const Lines = ({ text, rows = 2, style }) => (
     <div style={{
@@ -398,7 +403,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
                   <Lines text={requestCause} rows={3} style={{ flex: 1 }} />
                 </div>
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'baseline', marginTop: 4 }}>
-                  <span>เจ้าของพื้นที่ : <Fill w={150}>{sig('deptManager').name}</Fill> (ผจก.แผนก/ผจก.)</span>
+                  <span>เจ้าของพื้นที่ : <SigFill w={150} name={sig('deptManager').name} /> (ผจก.แผนก/ผจก.)</span>
                 </div>
                 <div style={{ textAlign: 'right', marginTop: 2 }}>
                   วันที่ <Fill w={100}>{fmtN(sig('deptManager').date)}</Fill>
@@ -411,7 +416,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
                   <b>10 GOLDEN RULES</b>
                   <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
                     <Check on={qaGolden ? qaGolden === 'จำเป็น' : goldenNeeded}>จำเป็น</Check><Check on={qaGolden ? qaGolden === 'ไม่จำเป็น' : (approved('safety') && !goldenNeeded)}>ไม่จำเป็น</Check>
-                    <span style={{ marginLeft: 8 }}>QA : <Fill w={110}>{sig('qaRisk').name}</Fill></span>
+                    <span style={{ marginLeft: 8 }}>QA : <SigFill w={110} name={sig('qaRisk').name} duties={['assess']} /></span>
                     {slot('qaRisk').riskLevel && <span style={{ marginLeft: 6 }}>(ความเสี่ยง {slot('qaRisk').riskLevel})</span>}
                     <span style={{ marginLeft: 'auto' }}>วันที่ <Fill w={80}>{fmtN(sig('qaRisk').date)}</Fill></span>
                   </div>
@@ -419,14 +424,14 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
                   <b>ความปลอดภัยในการทำงาน</b>
                   <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
                     <Check on={safetyNeed ? safetyNeed === 'จำเป็น' : approved('safety')}>จำเป็น</Check><Check on={safetyNeed === 'ไม่จำเป็น'}>ไม่จำเป็น</Check>
-                    <span style={{ marginLeft: 8 }}>Safety : <Fill w={110}>{sig('safety').name}</Fill></span>
+                    <span style={{ marginLeft: 8 }}>Safety : <SigFill w={110} name={sig('safety').name} duties={['assess']} /></span>
                     <span style={{ marginLeft: 'auto' }}>วันที่ <Fill w={80}>{fmtN(sig('safety').date)}</Fill></span>
                   </div>
 
                   <span></span>
                   <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
                     <Check on={approved('coo')}>อนุมัติซ่อม</Check><Check on={cooRejected}>ไม่อนุมัติซ่อม</Check>
-                    <span style={{ marginLeft: 8 }}>ผู้อนุมัติ : <Fill w={110}>{slot('coo').status && slot('coo').status !== 'pending' ? slot('coo').name : ''}</Fill> (ผู้จัดการทั่วไป)</span>
+                    <span style={{ marginLeft: 8 }}>ผู้อนุมัติ : <SigFill w={110} name={slot('coo').status && slot('coo').status !== 'pending' ? slot('coo').name : ''} /> (ผู้จัดการทั่วไป)</span>
                   </div>
                 </div>
               </Row>
