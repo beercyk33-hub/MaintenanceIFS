@@ -245,13 +245,13 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
     </div>
   );
   const cfDot = (txt, w) => <span style={{ display: 'inline-block', minWidth: w || 80, borderBottom: '1px dotted #555', padding: '0 4px', textAlign: 'center' }}>{txt || ' '}</span>;
-  const cfQaL = [[cfQaName, ['assess']]];
   const cfDone = !!cf.approved;
   const cfRiskA = ((ap.deptManager && ap.deptManager.riskNature) || []).some(v => String(v).trim().charAt(0) === 'A');
   const cfRiskB = ((ap.deptManager && ap.deptManager.riskNature) || []).some(v => String(v).trim().charAt(0) === 'B');
   const cfQaName = approved('qaRisk') ? slot('qaRisk').name : '';
   const cfSfName = approved('safety') ? slot('safety').name : '';
   const cfDeptName = approved('deptManager') ? slot('deptManager').name : '';
+  const cfQaL = [[cfQaName, ['assess']]];
   const cfOwnerName = cfOwnerAcc.status === 'accepted' ? cfOwnerAcc.name : (r.reporter || '');
   const cfBox = (on, label) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 12, marginBottom: 2 }}>{tBox(on)}<span>{label}</span></span>;
   const cfSec = (title, tag, children) => (
