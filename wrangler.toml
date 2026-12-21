@@ -1,0 +1,5 @@
+# Cloudflare Pages config (free plan). Static site in ./dist + Pages Functions in ./functions.
+name = "maintenance-ifs"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
