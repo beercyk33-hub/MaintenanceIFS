@@ -150,6 +150,29 @@ function AdminUsers({ db, setDb }) {
   React.useEffect(() => { if (window.Sigs) window.Sigs.load(true).then(() => setSigTick(x => x + 1)); }, []);
   const dutyChips = (un) => (window.Sigs ? window.Sigs.dutiesOf(un) : []).map(k => ((window.SIG_DUTIES || []).find(d => d.key === k) || {}).label).filter(Boolean);
   const editSig = async (u) => { try { await window.editUserSig(u); } finally { setSigTick(x => x + 1); } };
+
+  // เปลี่ยน Username ของผู้ใช้อื่น: รหัสผ่านผูกกับ Username จึงต้องตั้งรหัสผ่านใหม่พร้อมกัน
+  const renameUser = async (u, nu, patch) => {
+    const old = String(u.username).toLowerCase();
+    setBusy(true);
+    try {
+      const merged = { ...u, ...patch, username: nu };
+      delete merged.password;
+      if (u.synced !== false) {
+        const okc = await window.cloudRenameUser(merged, old, nu, patch.passwordHash);
+        if (!okc) { toast('error', 'เปลี่ยน Username ในระบบกลางไม่สำเร็จ จึงยังไม่ได้เปลี่ยน กรุณาลองอีกครั้ง'); return; }
+        merged.synced = true;
+      }
+      try { if (window.Sigs) await window.Sigs.rename(old, nu); } catch (e) {}
+      setDb(prev => ({
+        ...prev,
+        users: (prev.users || []).map(x => String(x.username).toLowerCase() === old ? merged : x),
+        technicians: (prev.technicians || []).map(t => (t && String(t.username || '').toLowerCase() === old) ? { ...t, username: nu } : t),
+      }));
+      setSigTick(x => x + 1);
+      toast('success', 'เปลี่ยน Username เป็น ' + nu + ' แล้ว ให้ผู้ใช้ล็อกอินใหม่ด้วยรหัสผ่านที่ตั้งให้');
+    } finally { setBusy(false); }
+  };
   const [busy, setBusy] = React.useState(false);
 
   const refresh = async (silent) => {
@@ -254,6 +277,7 @@ function AdminUsers({ db, setDb }) {
     const r = await window.Swal.fire({
       title: 'แก้ไขผู้ใช้',
       html:
+        '<input id="u-username" class="swal2-input" placeholder="Username" value="' + String(u.username).replace(/"/g, '&quot;') + '"' + (window.BUILTIN_USERNAMES.includes(u.username) ? ' disabled title="บัญชีระบบเปลี่ยน Username ไม่ได้"' : '') + '/>' +
         '<input id="u-name" class="swal2-input" placeholder="ชื่อ-สกุล" value="' + (u.name||'').replace(/"/g,'&quot;') + '"/>' +
         '<input id="u-password" type="password" class="swal2-input" placeholder="Password ใหม่ (ว่างไว้หากไม่เปลี่ยน)"/>' +
         '<select id="u-role" class="swal2-select">' + ROLES.map(x => `<option value="${x}" ${u.role===x?'selected':''}>${roleLabel(x)}</option>`).join('') + '</select>' +
@@ -263,15 +287,24 @@ function AdminUsers({ db, setDb }) {
       preConfirm: () => {
         const p = document.getElementById('u-password').value;
         if (p && p.length < 6) { window.Swal.showValidationMessage('รหัสผ่านอย่างน้อย 6 ตัวอักษร'); return false; }
-        return { name: document.getElementById('u-name').value.trim(), password: p, role: document.getElementById('u-role').value, department: document.getElementById('u-dept').value };
+        const nu = (document.getElementById('u-username').value || '').trim().toLowerCase();
+        if (nu !== String(u.username).toLowerCase()) {
+          if (window.BUILTIN_USERNAMES.includes(u.username)) { window.Swal.showValidationMessage('บัญชีระบบเปลี่ยน Username ไม่ได้'); return false; }
+          if (u.username === me) { window.Swal.showValidationMessage('เปลี่ยน Username ของตัวเองที่เมนู "ตั้งค่าความเป็นส่วนตัว"'); return false; }
+          if (!/^[a-z0-9_.]{4,20}$/.test(nu)) { window.Swal.showValidationMessage('Username: อังกฤษ/ตัวเลข/_/. ยาว 4–20 ตัว'); return false; }
+          if (window.BUILTIN_USERNAMES.includes(nu) || (db.users || []).some(x => String(x.username).toLowerCase() === nu)) { window.Swal.showValidationMessage('Username นี้มีอยู่แล้ว'); return false; }
+          if (!p) { window.Swal.showValidationMessage('เปลี่ยน Username ต้องตั้งรหัสผ่านใหม่ด้วย (รหัสผ่านผูกกับ Username)'); return false; }
+        }
+        return { username: nu, name: document.getElementById('u-name').value.trim(), password: p, role: document.getElementById('u-role').value, department: document.getElementById('u-dept').value };
       },
     });
     if (!r.isConfirmed) return;
     const patch = { name: r.value.name, role: r.value.role, department: r.value.department };
     if (r.value.password) {
-      patch.passwordHash = await window.hashPassword(u.username, r.value.password);
+      patch.passwordHash = await window.hashPassword(r.value.username || u.username, r.value.password);
       patch.password = undefined;
     }
+    if (r.value.username && r.value.username !== String(u.username).toLowerCase()) { await renameUser(u, r.value.username, patch); return; }
     if (await saveUser(u.username, patch)) toast('success', 'แก้ไขสำเร็จ');
   };
 
