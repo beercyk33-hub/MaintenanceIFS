@@ -3,7 +3,7 @@
 // subscription in the sheet tab "PushSubs", and asks the server (/api/push) to send
 // a push after a change made on this device has reached the sheet.
 (function () {
-  const API = (/\.netlify\.app$/.test(location.hostname) || location.hostname === 'localhost' ? '' : 'https://maintenance-ifs.netlify.app') + '/api/push';
+  const API = (/\.(netlify\.app|pages\.dev)$/.test(location.hostname) || location.hostname === 'localhost' ? '' : 'https://maintenance-ifs.netlify.app') + '/api/push';
   const FLAG = 'mifs.push.on', OUTBOX = 'mifs.push.out.v1', OFFUNTIL = 'mifs.push.offuntil';
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
