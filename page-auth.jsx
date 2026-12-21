@@ -555,14 +555,22 @@ window.cloudRenameUser = cloudRenameUser;
    เก็บในชีต "Signatures" (username, name, img, updatedAt) โดย img เป็น PNG โปร่งใสขนาดเล็ก (data URL)
    ใช้แสดงในเอกสาร PDF ตามชื่อผู้อนุมัติ/ผู้ปฏิบัติงานจริง */
 const SIG_SHEET = 'Signatures';
-const SIG_LS = 'mifs.sigs.v1';
+const SIG_LS = 'mifs.sigs.v2';
+// หน้าที่ของผู้ใช้ — ใช้กำหนดว่าลายเซ็นของคนนั้นขึ้นช่องไหนในเอกสาร (ถ้าไม่ติ๊กเลย = ขึ้นได้ทุกช่องตามชื่อ)
+const SIG_DUTIES = [
+  { key: 'report', label: 'เขียนใบแจ้งซ่อม' },
+  { key: 'assess', label: 'ประเมินใบแจ้งซ่อม' },
+  { key: 'accept', label: 'ตรวจรับงานใบแจ้งซ่อม' },
+];
+window.SIG_DUTIES = SIG_DUTIES;
 const Sigs = (() => {
-  let map = {};
+  let map = {};   // username(lower) -> { username, name, img, duties:[], updatedAt }
   let loaded = false;
   let loading = null;
   try { const raw = localStorage.getItem(SIG_LS); if (raw) map = JSON.parse(raw) || {}; } catch (e) { map = {}; }
   const persist = () => { try { localStorage.setItem(SIG_LS, JSON.stringify(map)); } catch (e) {} };
   const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const parseDuties = (x) => String(x || '').split(',').map((d) => d.trim()).filter((d) => SIG_DUTIES.some((k) => k.key === d));
   const load = (force) => {
     if (loading) return loading;
     if (loaded && !force) return Promise.resolve(map);
@@ -575,7 +583,9 @@ const Sigs = (() => {
           r.data.forEach((x) => {
             const u = String((x && x.username) || '').trim().toLowerCase();
             const img = String((x && x.img) || '');
-            if (u && img.indexOf('data:image') === 0) m[u] = { username: u, name: String(x.name || ''), img, updatedAt: String(x.updatedAt || '') };
+            const duties = parseDuties(x && x.duties);
+            const okImg = img.indexOf('data:image') === 0;
+            if (u && (okImg || duties.length)) m[u] = { username: u, name: String(x.name || ''), img: okImg ? img : '', duties, updatedAt: String(x.updatedAt || '') };
           });
           map = m; loaded = true; persist();
         }
@@ -587,36 +597,36 @@ const Sigs = (() => {
     return p;
   };
   const all = () => Object.keys(map).map((k) => map[k]);
-  const byUser = (u) => { const x = map[String(u || '').trim().toLowerCase()]; return x ? x.img : ''; };
-  const byName = (n) => {
+  const entry = (u) => map[String(u || '').trim().toLowerCase()] || null;
+  const byUser = (u) => { const x = entry(u); return x ? x.img : ''; };
+  const dutiesOf = (u) => { const x = entry(u); return x ? x.duties.slice() : []; };
+  // หาลายเซ็นจากชื่อ; duties = รายการหน้าที่ที่ช่องนี้ยอมรับ (ถ้าผู้ใช้ตั้งหน้าที่ไว้และไม่ตรงกับช่อง จะไม่ขึ้น)
+  const byName = (n, duties) => {
     const k = strip(n);
     if (!k) return '';
-    let hit = all().filter((x) => strip(x.name) === k);
-    if (hit.length === 1) return hit[0].img;
-    if (hit.length > 1) return '';
-    const fw = k.split(' ')[0];
-    hit = all().filter((x) => strip(x.name).split(' ')[0] === fw);
-    return hit.length === 1 ? hit[0].img : '';
+    const cand = all().filter((x) => x.img);
+    let hit = cand.filter((x) => strip(x.name) === k);
+    if (hit.length === 0) { const fw = k.split(' ')[0]; hit = cand.filter((x) => strip(x.name).split(' ')[0] === fw); }
+    if (hit.length !== 1) return '';
+    const e = hit[0];
+    if (duties && duties.length && e.duties.length && !e.duties.some((d) => duties.indexOf(d) >= 0)) return '';
+    return e.img;
   };
-  const imgsFor = (nameStr) => String(nameStr || '').split(/\s*\/\s*/).map(byName).filter(Boolean);
-  const save = async (username, name, img) => {
-    const k = String(username || '').trim().toLowerCase();
-    if (!k || !img || !window.Api) return false;
-    const row = { username: k, name: name || '', img, updatedAt: new Date().toISOString() };
-    const r = await window.Api.upsertMany(SIG_SHEET, 'username', [row]);
-    if (!(r && r.ok)) return false;
-    map[k] = row; persist();
-    return true;
-  };
-  const remove = async (username) => {
+  const imgsFor = (nameStr, duties) => String(nameStr || '').split(/\s*\/\s*/).map((n) => byName(n, duties)).filter(Boolean);
+  // patch: { img?: string, duties?: string[] } — ฟิลด์ที่ไม่ส่งมาจะคงค่าเดิม
+  const saveEntry = async (username, name, patch) => {
     const k = String(username || '').trim().toLowerCase();
     if (!k || !window.Api) return false;
-    const r = await window.Api.removeMany(SIG_SHEET, 'username', [k]);
+    const old = entry(k) || { img: '', duties: [] };
+    const img = patch && patch.img != null ? patch.img : old.img;
+    const duties = patch && patch.duties ? patch.duties.filter((d) => SIG_DUTIES.some((x) => x.key === d)) : old.duties;
+    const row = { username: k, name: name || old.name || '', img, duties: duties.join(','), updatedAt: new Date().toISOString() };
+    const r = await window.Api.upsertMany(SIG_SHEET, 'username', [row]);
     if (!(r && r.ok)) return false;
-    delete map[k]; persist();
+    map[k] = { username: k, name: row.name, img, duties, updatedAt: row.updatedAt }; persist();
     return true;
   };
-  return { load, byUser, byName, imgsFor, save, remove, has: (u) => !!byUser(u) };
+  return { load, byUser, byName, imgsFor, dutiesOf, saveEntry, has: (u) => !!byUser(u) };
 })();
 window.Sigs = Sigs;
 
@@ -664,18 +674,25 @@ const sigProcess = (src) => new Promise((resolve, reject) => {
 });
 window.sigProcess = sigProcess;
 
-// กล่องเซ็นชื่อ: เซ็นด้วยนิ้ว/เมาส์ หรืออัปโหลดรูป  -> คืนค่า data URL (หรือ null ถ้ายกเลิก)
+// กล่องตั้งค่าลายเซ็น + หน้าที่ของผู้ใช้: คืน { img: string|null (null = ไม่เปลี่ยน), duties: string[] } หรือ null ถ้ายกเลิก
 const openSigDialog = async (u) => {
   const st = { upload: null, dirty: false };
+  const cur = Sigs.dutiesOf(u.username);
+  const curImg = Sigs.byUser(u.username);
   const html = '<div style="text-align:left">'
-    + '<div style="font-size:.85rem;margin-bottom:6px">เซ็นในกรอบด้านล่างด้วยนิ้วหรือเมาส์ หรือกด "อัปโหลดรูป" (พื้นหลังขาวจะถูกลบให้อัตโนมัติ)</div>'
+    + '<div style="font-weight:700;font-size:.9rem;margin-bottom:4px">หน้าที่ (ใช้กำหนดช่องลายเซ็นในเอกสาร)</div>'
+    + SIG_DUTIES.map((d) => '<label style="display:flex;gap:8px;align-items:center;font-size:.88rem;margin:3px 0"><input type="checkbox" class="sigDuty" value="' + d.key + '"' + (cur.indexOf(d.key) >= 0 ? ' checked' : '') + '> ' + d.label + '</label>').join('')
+    + '<div style="font-size:.74rem;color:#999;margin-bottom:10px">ถ้าไม่ติ๊กเลย ลายเซ็นจะขึ้นได้ทุกช่องตามชื่อ</div>'
+    + '<div style="font-weight:700;font-size:.9rem;margin-bottom:4px">ลายเซ็น' + (curImg ? ' <span style="font-weight:400;color:#999">(มีอยู่แล้ว เซ็นใหม่เพื่อแทนที่)</span>' : '') + '</div>'
+    + (curImg ? '<div style="background:#fff;border-radius:6px;padding:3px;display:inline-block;margin-bottom:6px"><img src="' + curImg + '" style="height:40px;display:block"></div>' : '')
+    + '<div style="font-size:.82rem;margin-bottom:6px">เซ็นในกรอบด้วยนิ้วหรือเมาส์ หรือกด "อัปโหลดรูป" (พื้นหลังขาวจะถูกลบให้อัตโนมัติ)</div>'
     + '<canvas id="sigPad" width="420" height="160" style="width:100%;max-width:420px;height:auto;background:#fff;border:1px dashed #888;border-radius:8px;touch-action:none;display:block"></canvas>'
     + '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">'
     + '<button type="button" id="sigClear" class="swal2-styled swal2-cancel" style="margin:0">ล้าง</button>'
     + '<label class="swal2-styled" style="margin:0;cursor:pointer;background:#3a4a7a;color:#fff">อัปโหลดรูป<input id="sigFile" type="file" accept="image/*" style="display:none"></label>'
     + '</div></div>';
   const res = await window.Swal.fire({
-    title: 'ลายเซ็น: ' + (u.name || u.username),
+    title: 'ลายเซ็น / หน้าที่: ' + (u.name || u.username),
     html,
     showCancelButton: true,
     confirmButtonText: 'บันทึก',
@@ -716,14 +733,30 @@ const openSigDialog = async (u) => {
       });
     },
     preConfirm: async () => {
-      if (st.upload) return st.upload;
-      if (!st.dirty) { window.Swal.showValidationMessage('ยังไม่ได้เซ็นชื่อ'); return false; }
-      try { return await sigProcess(document.getElementById('sigPad').toDataURL('image/png')); }
-      catch (err) { window.Swal.showValidationMessage(String(err && err.message ? err.message : err)); return false; }
+      const duties = Array.prototype.slice.call(document.querySelectorAll('.sigDuty')).filter((x) => x.checked).map((x) => x.value);
+      let img = null;
+      if (st.upload) img = st.upload;
+      else if (st.dirty) {
+        try { img = await sigProcess(document.getElementById('sigPad').toDataURL('image/png')); }
+        catch (err) { window.Swal.showValidationMessage(String(err && err.message ? err.message : err)); return false; }
+      }
+      return { img, duties };
     },
   });
   return res && res.isConfirmed ? res.value : null;
 };
+window.openSigDialog = openSigDialog;
+
+// เปิดกล่อง + บันทึกขึ้นชีต Signatures (ใช้ทั้งในหน้า "ลายเซ็น" และ "จัดการผู้ใช้งาน")
+const editUserSig = async (u) => {
+  await Sigs.load();
+  const r = await openSigDialog(u);
+  if (!r) return false;
+  const ok = await Sigs.saveEntry(u.username, u.name || u.username, r);
+  toast(ok ? 'success' : 'error', ok ? 'บันทึกลายเซ็น / หน้าที่แล้ว' : 'บันทึกขึ้นระบบกลางไม่สำเร็จ กรุณาตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง');
+  return ok;
+};
+window.editUserSig = editUserSig;
 
 // หน้าเมนู "ลายเซ็น" (เฉพาะผู้ดูแล Eng)
 const PageSignatures = ({ db }) => {
@@ -732,23 +765,25 @@ const PageSignatures = ({ db }) => {
   const [busy, setBusy] = React.useState('');
   React.useEffect(() => { Sigs.load(true).then(() => bump((x) => x + 1)); }, []);
   const roleLabel = (v) => { const r = USER_ROLES.find((x) => x.value === v); return r ? r.label : (v || ''); };
+  const dutyLabel = (k) => { const d = SIG_DUTIES.find((x) => x.key === k); return d ? d.label : k; };
   const t = (q || '').trim().toLowerCase();
   const users = (db.users || [])
     .filter((u) => u && u.username && userStatus(u) === 'approved')
     .filter((u) => !t || String(u.username).toLowerCase().includes(t) || String(u.name || '').toLowerCase().includes(t) || String(u.department || '').toLowerCase().includes(t))
     .sort((a, b) => String(a.name || a.username).localeCompare(String(b.name || b.username), 'th'));
-  const done = (ok, okMsg) => { bump((x) => x + 1); toast(ok ? 'success' : 'error', ok ? okMsg : 'บันทึกขึ้นระบบกลางไม่สำเร็จ กรุณาตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'); };
   const edit = async (u) => {
-    const img = await openSigDialog(u);
-    if (!img) return;
     setBusy(u.username);
-    try { done(await Sigs.save(u.username, u.name || u.username, img), 'บันทึกลายเซ็นแล้ว'); } finally { setBusy(''); }
+    try { await editUserSig(u); bump((x) => x + 1); } finally { setBusy(''); }
   };
   const del = async (u) => {
-    const r = await window.Swal.fire({ title: 'ลบลายเซ็นของ ' + (u.name || u.username) + '?', icon: 'warning', showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก' });
+    const r = await window.Swal.fire({ title: 'ลบลายเซ็นของ ' + (u.name || u.username) + '?', text: 'หน้าที่ที่ติ๊กไว้จะยังอยู่', icon: 'warning', showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก' });
     if (!r.isConfirmed) return;
     setBusy(u.username);
-    try { done(await Sigs.remove(u.username), 'ลบลายเซ็นแล้ว'); } finally { setBusy(''); }
+    try {
+      const ok = await Sigs.saveEntry(u.username, u.name || u.username, { img: '' });
+      bump((x) => x + 1);
+      toast(ok ? 'success' : 'error', ok ? 'ลบลายเซ็นแล้ว' : 'บันทึกขึ้นระบบกลางไม่สำเร็จ กรุณาตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง');
+    } finally { setBusy(''); }
   };
   const withSig = users.filter((u) => Sigs.has(u.username)).length;
   return (
@@ -756,7 +791,7 @@ const PageSignatures = ({ db }) => {
       <Card>
         <div className="h1" style={{ marginBottom: 4 }}>ลายเซ็นผู้เกี่ยวข้อง</div>
         <div style={{ color: 'var(--ink-dim)', fontSize: '0.88rem', marginBottom: 10 }}>
-          เพิ่มลายเซ็นของแต่ละคน เมื่อดาวน์โหลดเอกสารเป็น PDF ระบบจะใส่ลายเซ็นให้อัตโนมัติตามชื่อผู้แจ้ง / QA / Safety / ช่าง / ผู้จัดการ ที่ลงนามจริงในแต่ละใบ (ใบแจ้งซ่อม, แบบฟอร์ม EN-Rec.227-5, ประวัติเครื่องจักร EN-Rec.105-6, รายงานสรุป)
+          เพิ่มลายเซ็นและกำหนดหน้าที่ของแต่ละคน เมื่อดาวน์โหลดเอกสารเป็น PDF ระบบจะใส่ลายเซ็นให้อัตโนมัติตามชื่อผู้ที่ลงนามจริงในแต่ละใบ และขึ้นเฉพาะช่องที่ตรงกับหน้าที่ (ใบแจ้งซ่อม, แบบฟอร์ม EN-Rec.227-5, ประวัติเครื่องจักร EN-Rec.105-6, รายงานสรุป) เมนูนี้อยู่ใน "จัดการผู้ใช้งาน" ของผู้ดูแลด้วย
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <input className="input" style={{ maxWidth: 280 }} placeholder="ค้นหาชื่อ / บัญชี / แผนก" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -765,11 +800,12 @@ const PageSignatures = ({ db }) => {
       </Card>
       <Card padding={false}>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
             <thead>
               <tr style={{ textAlign: 'left', fontSize: '0.8rem', color: 'var(--ink-dim)' }}>
                 <th style={{ padding: '10px 12px' }}>ชื่อ</th>
                 <th style={{ padding: '10px 12px' }}>บทบาท</th>
+                <th style={{ padding: '10px 12px' }}>หน้าที่</th>
                 <th style={{ padding: '10px 12px' }}>ลายเซ็น</th>
                 <th style={{ padding: '10px 12px' }}></th>
               </tr>
@@ -777,6 +813,7 @@ const PageSignatures = ({ db }) => {
             <tbody>
               {users.map((u) => {
                 const img = Sigs.byUser(u.username);
+                const du = Sigs.dutiesOf(u.username);
                 return (
                   <tr key={u.username} style={{ borderTop: '1px solid var(--line)' }}>
                     <td style={{ padding: '8px 12px' }}>
@@ -784,19 +821,22 @@ const PageSignatures = ({ db }) => {
                       <div style={{ fontSize: '0.75rem', color: 'var(--ink-faint)' }}>{u.username}{u.department ? ' · ' + u.department : ''}</div>
                     </td>
                     <td style={{ padding: '8px 12px', fontSize: '0.85rem' }}>{roleLabel(u.role)}</td>
+                    <td style={{ padding: '8px 12px', fontSize: '0.8rem' }}>
+                      {du.length ? du.map((k) => <span key={k} className="tag tag-info" style={{ marginRight: 4, display: 'inline-block', marginBottom: 2 }}>{dutyLabel(k)}</span>) : <span style={{ color: 'var(--ink-faint)' }}>ทุกช่อง</span>}
+                    </td>
                     <td style={{ padding: '8px 12px' }}>
                       {img
                         ? <span style={{ display: 'inline-block', background: '#fff', borderRadius: 6, padding: 3 }}><img src={img} alt="" style={{ height: 38, display: 'block' }} /></span>
                         : <span style={{ color: 'var(--ink-faint)', fontSize: '0.82rem' }}>ยังไม่มี</span>}
                     </td>
                     <td style={{ padding: '8px 12px', whiteSpace: 'nowrap' }}>
-                      <button className="btn btn-primary btn-sm" disabled={busy === u.username} onClick={() => edit(u)}>{img ? 'เปลี่ยน' : 'เพิ่มลายเซ็น'}</button>
+                      <button className="btn btn-primary btn-sm" disabled={busy === u.username} onClick={() => edit(u)}>{img ? 'แก้ไข' : 'เพิ่มลายเซ็น'}</button>
                       {img && <button className="btn btn-ghost btn-sm" style={{ marginLeft: 6 }} disabled={busy === u.username} onClick={() => del(u)}>ลบ</button>}
                     </td>
                   </tr>
                 );
               })}
-              {!users.length && <tr><td colSpan={4} style={{ padding: 16, color: 'var(--ink-dim)' }}>ไม่พบผู้ใช้</td></tr>}
+              {!users.length && <tr><td colSpan={5} style={{ padding: 16, color: 'var(--ink-dim)' }}>ไม่พบผู้ใช้</td></tr>}
             </tbody>
           </table>
         </div>
