@@ -1,5 +1,5 @@
 // รายงาน & สถิติ — page-reports.jsx
-function PageReports({ db, setDb, nav }) {
+function PageReports({ db, setDb, nav, currentUser }) {
   const [from, setFrom] = React.useState(() => { const d = new Date(); d.setMonth(d.getMonth() - 6); return d.toISOString().slice(0, 10); });
   const [to, setTo] = React.useState(today());
 
@@ -147,7 +147,8 @@ function PageReports({ db, setDb, nav }) {
     toast('success', 'ดาวน์โหลด Excel สำเร็จ');
   };
 
-  const exportPDF = () => {
+  const exportPDF = async () => {
+    if (window.Sigs) { try { await window.Sigs.load(); } catch (e) {} }
     if (!window.jspdf) { toast('error', 'jsPDF ไม่พร้อม'); return; }
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
@@ -167,6 +168,24 @@ function PageReports({ db, setDb, nav }) {
       alternateRowStyles: { fillColor: [240, 248, 255] },
       margin: { left: 40, right: 40 },
     });
+    // ช่องลงชื่อผู้จัดทำรายงาน (ผู้ใช้ที่ดาวน์โหลด) พร้อมลายเซ็นถ้ามี — ฟอนต์ PDF นี้ไม่รองรับภาษาไทย จึงแสดงเป็นรูปลายเซ็น + บัญชีผู้ใช้
+    try {
+      const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight();
+      let y = ((doc.lastAutoTable && doc.lastAutoTable.finalY) ? doc.lastAutoTable.finalY : 80) + 36;
+      if (y + 100 > ph - 30) { doc.addPage(); y = 70; }
+      const x0 = pw - 40 - 200;
+      const img = (window.Sigs && currentUser) ? (window.Sigs.byUser(currentUser.username) || window.Sigs.imgsFor(currentUser.name)[0] || '') : '';
+      if (img) {
+        let w = 120, h = 40;
+        try { const ip = doc.getImageProperties(img); const sc = Math.min(120 / ip.width, 44 / ip.height); w = ip.width * sc; h = ip.height * sc; } catch (e) {}
+        doc.addImage(img, 'PNG', x0 + (200 - w) / 2, y + 46 - h, w, h);
+      }
+      doc.setDrawColor(90); doc.setLineWidth(0.6); doc.line(x0, y + 50, x0 + 200, y + 50);
+      doc.setFontSize(9); doc.setTextColor(60);
+      doc.text('Prepared by' + (currentUser && currentUser.username ? ': ' + currentUser.username : ''), x0 + 100, y + 64, { align: 'center' });
+      doc.text('Date: ' + new Date().toISOString().slice(0, 10), x0 + 100, y + 77, { align: 'center' });
+      doc.setTextColor(0);
+    } catch (e) {}
     doc.save('maintenance-report.pdf');
     toast('success', 'ดาวน์โหลด PDF สำเร็จ');
   };
