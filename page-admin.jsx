@@ -146,6 +146,10 @@ function AdminUsers({ db, setDb }) {
   const pending = users.filter(u => u.status === 'pending');
   const me = (window.__currentUser && window.__currentUser.username) || 'admin';
   const [roleSel, setRoleSel] = React.useState({});
+  const [, setSigTick] = React.useState(0);
+  React.useEffect(() => { if (window.Sigs) window.Sigs.load(true).then(() => setSigTick(x => x + 1)); }, []);
+  const dutyChips = (un) => (window.Sigs ? window.Sigs.dutiesOf(un) : []).map(k => ((window.SIG_DUTIES || []).find(d => d.key === k) || {}).label).filter(Boolean);
+  const editSig = async (u) => { try { await window.editUserSig(u); } finally { setSigTick(x => x + 1); } };
   const [busy, setBusy] = React.useState(false);
 
   const refresh = async (silent) => {
@@ -243,6 +247,7 @@ function AdminUsers({ db, setDb }) {
     user.synced = await window.cloudSaveUser(user);
     setDb(prev => ({ ...prev, users: [...prev.users, user] }));
     toast(user.synced ? 'success' : 'warning', user.synced ? 'เพิ่มผู้ใช้สำเร็จ' : 'เพิ่มในเครื่องแล้ว (ยังไม่ซิงค์ Google Sheet)');
+    if (window.editUserSig) { try { await editSig(user); } catch (e) {} }
   };
 
   const edit = async (u) => {
@@ -326,7 +331,7 @@ function AdminUsers({ db, setDb }) {
 
       <div className="tbl-wrap">
         <table className="tbl">
-          <thead><tr><th>Username</th><th>ชื่อ-สกุล</th><th>แผนก</th><th>สิทธิ์</th><th>สถานะ</th><th style={{ width: 170 }}></th></tr></thead>
+          <thead><tr><th>Username</th><th>ชื่อ-สกุล</th><th>แผนก</th><th>สิทธิ์</th><th>สถานะ</th><th>ลายเซ็น / หน้าที่</th><th style={{ width: 200 }}></th></tr></thead>
           <tbody>
             {users.map(u => {
               const st = window.userStatus(u);
@@ -338,12 +343,19 @@ function AdminUsers({ db, setDb }) {
                   <td><span className="tag tag-info">{roleLabel(u.role)}</span></td>
                   <td><span className={'tag ' + window.USER_STATUS[st].tag}>{window.USER_STATUS[st].label}</span></td>
                   <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {window.Sigs && window.Sigs.byUser(u.username) ? <span style={{ display: 'inline-block', background: '#fff', borderRadius: 4, padding: 2 }}><img src={window.Sigs.byUser(u.username)} alt="" style={{ height: 26, display: 'block' }} /></span> : <span style={{ color: 'var(--ink-faint)', fontSize: '0.78rem' }}>ยังไม่มีลายเซ็น</span>}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-dim)', marginTop: 3 }}>{dutyChips(u.username).join(' · ') || 'หน้าที่: ทุกช่อง'}</div>
+                  </td>
+                  <td>
                     <div className="flex gap-1 justify-end">
                       {st === 'rejected' && (
                         <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => approve(u)} title="อนุมัติ">
                           <Icon name="check" size={13} />
                         </button>
                       )}
+                      <button className="btn btn-ghost btn-sm" onClick={() => editSig(u)} title="ลายเซ็น / หน้าที่">ลายเซ็น</button>
                       <button className="btn btn-ghost btn-sm" onClick={() => edit(u)}><Icon name="edit" size={13} /></button>
                       <button className="btn btn-ghost btn-sm" onClick={() => remove(u)}><Icon name="trash" size={13} /></button>
                     </div>
