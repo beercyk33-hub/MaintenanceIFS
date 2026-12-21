@@ -103,7 +103,18 @@ function mergeCloudUsers(local, rows) {
     const username = String(r.username || '').trim().toLowerCase();
     if (!username) continue;
     if (BUILTIN_USERNAMES.includes(username)) {   // บัญชีในตัว: รับเฉพาะรหัสผ่านที่ผู้ใช้เปลี่ยนเอง
-      if (r.passwordHash && map.has(username)) { const b = { ...map.get(username), passwordHash: r.passwordHash, synced: true }; delete b.password; map.set(username, b); }
+      if (map.has(username)) {
+        // รหัสผ่านที่เปลี่ยนแล้วใช้ได้ทุกบัญชีในตัว; ส่วนข้อมูลที่ผู้ดูแลแก้ไข (ชื่อ/สิทธิ์/แผนก/สถานะ เช่น ถูกปิดเมื่อเปลี่ยน Username) ใช้กับทุกบัญชียกเว้น admin
+        const b = { ...map.get(username) };
+        if (r.passwordHash) { b.passwordHash = r.passwordHash; delete b.password; b.synced = true; }
+        if (username !== 'admin') {
+          if (r.name) b.name = r.name;
+          if (r.role) b.role = r.role;
+          b.department = r.department || '';
+          if (r.status) b.status = r.status;
+        }
+        map.set(username, b);
+      }
       continue;
     }
     const prev = map.get(username) || {};
