@@ -626,7 +626,18 @@ const Sigs = (() => {
     map[k] = { username: k, name: row.name, img, duties, updatedAt: row.updatedAt }; persist();
     return true;
   };
-  return { load, byUser, byName, imgsFor, dutiesOf, saveEntry, has: (u) => !!byUser(u) };
+  // ย้ายลายเซ็น/หน้าที่ไปใช้ Username ใหม่ (เมื่อผู้ดูแลเปลี่ยน Username ของผู้ใช้)
+  const rename = async (oldU, newU) => {
+    const ok0 = String(oldU || '').trim().toLowerCase(), nk = String(newU || '').trim().toLowerCase();
+    const o = entry(ok0);
+    if (!o || !nk || ok0 === nk) return true;
+    const ok = await saveEntry(nk, o.name, { img: o.img, duties: o.duties });
+    if (!ok) return false;
+    try { await window.Api.removeMany(SIG_SHEET, 'username', [ok0]); } catch (e) {}
+    delete map[ok0]; persist();
+    return true;
+  };
+  return { load, byUser, byName, imgsFor, dutiesOf, saveEntry, rename, has: (u) => !!byUser(u) };
 })();
 window.Sigs = Sigs;
 
