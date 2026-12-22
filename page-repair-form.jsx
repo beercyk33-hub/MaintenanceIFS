@@ -269,7 +269,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
     { role: 'ผู้แจ้ง',                  name: accDone(accR) ? accR.name : r.reporter, date: accDone(accR) ? dOf(accR) : r.date },
     { role: 'QA / Safety',              ...(qsNames ? { name: qsNames, date: dOf(accDone(accS) ? accS : accQ) } : (approved('safety') ? sig('safety') : sig('qaRisk'))) },
     { role: 'ช่างซ่อมบำรุง',            name: h.technician, date: closed ? h.endDate : '' },
-    { role: 'ผจก.ซ่อมบำรุง/วิศวกรรม',   ...sig('deptManager') },
+    { role: 'ผจก.ซ่อมบำรุง/วิศวกรรม',   name: r.verify ? (r.verify.name || '') : '', date: r.verify ? String(r.verify.at || '').slice(0, 10) : '' },
     { role: 'ผู้จัดการทั่วไป',          ...sig('coo') },
   ];
   // ลายเซ็นจริง (ถ้าผู้ดูแลเพิ่มไว้) — แสดงเฉพาะเมื่อมีชื่อผู้ลงนามจริง; ช่างจะขึ้นเมื่อซ่อมเสร็จแล้วเท่านั้น
