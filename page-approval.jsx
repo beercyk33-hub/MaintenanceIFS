@@ -733,7 +733,8 @@ function PageQaApprove({ db, setDb, currentUser }) {
 const VERIFY_USERS = ['tech1'];
 const canVerify = (u) => !!u && VERIFY_USERS.includes(String(u.username || '').toLowerCase());
 const VERIFY_OPEN = ['รอตรวจรับงาน', 'ซ่อมเสร็จ'];   // หลังช่างปิดงานแล้ว
-function PageVerify({ db, setDb, currentUser }) {
+function PageVerify({ db, setDb, currentUser, nav }) {
+  const openDetail = (r) => { try { localStorage.setItem('mifs.track.open', String(r.id)); } catch (e) {} if (nav) nav('repair-track'); };
   const reqs = (db && db.repairRequests) || [];
   const mine = canVerify(currentUser);
   const closedOf = (r) => String(r.closedAt || r.completedAt || r.repairedAt || r._updatedAt || '');
@@ -752,7 +753,7 @@ function PageVerify({ db, setDb, currentUser }) {
     toast('success', 'ทวนสอบเรียบร้อย');
   };
   const Item = ({ r, action }) => (
-    <div className="glass-soft rounded-xl p-3 flex flex-wrap items-center gap-3">
+    <div className="glass-soft rounded-xl p-3 flex flex-wrap items-center gap-3" style={{ cursor: nav ? 'pointer' : 'default' }} onClick={() => openDetail(r)} title="แตะเพื่อดูรายละเอียด">
       <div style={{ flex: 1, minWidth: 220 }}>
         <div style={{ fontWeight: 700 }}>{r.id} · {r.machineId} {r.machineName}</div>
         <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>{r.symptom}</div>
@@ -765,13 +766,13 @@ function PageVerify({ db, setDb, currentUser }) {
     <div className="flex flex-col gap-4">
       <div className="glass rounded-3xl p-5">
         <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>ทวนสอบงานซ่อม</div>
-        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>หลังช่างปิดงานแล้ว กด "ตรวจสอบแล้ว" ลายเซ็นของคุณจะขึ้นในช่อง ผจก.ซ่อมบำรุง/วิศวกรรม ของใบแจ้งซ่อม</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>หลังช่างปิดงานแล้ว กด "ตรวจสอบแล้ว" ลายเซ็นของคุณจะขึ้นในช่อง ผจก.ซ่อมบำรุง/วิศวกรรม ของใบแจ้งซ่อม · แตะที่แถวเพื่อดูรายละเอียด</div>
         {!mine && <div style={{ marginTop: 8, color: '#ffc04b', fontSize: '0.85rem' }}>บัญชีนี้ดูรายการได้อย่างเดียว ไม่มีสิทธิ์กดทวนสอบ</div>}
       </div>
       <div className="glass rounded-3xl p-5 flex flex-col gap-2">
         <div style={{ fontWeight: 700 }}>รอทวนสอบ <span className="tag tag-warn">{pending.length}</span></div>
         {pending.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รอทวนสอบ</div>}
-        {pending.map(r => <Item key={r.id} r={r} action={mine ? <button className="btn btn-primary btn-sm" onClick={() => doVerify(r)}><Icon name="check" size={14} /> ตรวจสอบแล้ว</button> : null} />)}
+        {pending.map(r => <Item key={r.id} r={r} action={mine ? <button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); doVerify(r); }}><Icon name="check" size={14} /> ตรวจสอบแล้ว</button> : null} />)}
       </div>
       {done.length > 0 && (
         <div className="glass rounded-3xl p-5 flex flex-col gap-2">
