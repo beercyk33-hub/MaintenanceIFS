@@ -249,6 +249,8 @@ function App() {
   React.useEffect(() => {
     window.__currentUser = currentUser;
     window.__requestLogin = requestLogin;
+    // อัปเดตผู้ใช้ของเครื่องนี้ในตารางแจ้งเตือนทันทีที่ล็อกอิน (ไม่ต้องรอเปิดกระดิ่ง)
+    if (currentUser && window.Push) { try { window.Push.sync(); } catch (e) {} }
   }, [currentUser]);
 
   React.useEffect(() => {
