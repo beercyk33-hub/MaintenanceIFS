@@ -729,6 +729,67 @@ function PageQaApprove({ db, setDb, currentUser }) {
   );
 }
 
+// ---- เมนู 'งานของฉัน' สำหรับ QA / Safety : รวมใบงานที่รอให้ฉันประเมินความเสี่ยง / อนุมัติ / ตรวจรับงาน ----
+const isReviewer = (u) => !!u && (isQaUser(u) || isSafetyUser(u));
+function reviewerTasks(db, u) {
+  const reqs = (db && db.repairRequests) || [];
+  const keys = [];
+  if (isQaUser(u)) keys.push('qaRisk', 'qaApprove');
+  if (isSafetyUser(u)) keys.push('safety');
+  const labelOf = (k) => (APPROVAL_ROLES.find(x => x.key === k) || {}).label || k;
+  const risk = [], accept = [];
+  reqs.forEach(r => {
+    if (awaitingApproval(r)) {
+      const k = keys.find(key => stepStatus(r, key) !== 'approved' && !blockingRole(r, key));
+      if (k) risk.push({ r, key: k, label: labelOf(k) });
+    }
+    if (r.status === 'รอตรวจรับงาน' && acceptSlots(u, r).length > 0) accept.push({ r });
+  });
+  return { risk, accept };
+}
+function PageReviewerWork({ db, setDb, currentUser, nav }) {
+  const [approving, setApproving] = React.useState(null);
+  const t = isReviewer(currentUser) ? reviewerTasks(db, currentUser) : { risk: [], accept: [] };
+  const openDetail = (r) => { try { localStorage.setItem('mifs.track.open', String(r.id)); } catch (e) {} if (nav) nav('repair-track'); };
+  const onSubmit = (roleKey, slot) => {
+    if (!approving) return;
+    const next = applyApproval(approving, roleKey, slot);
+    setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(r => r.id === next.id ? next : r) }));
+    toast('success', slot.status === 'approved' ? 'อนุมัติเรียบร้อย' : 'บันทึกการปฏิเสธแล้ว');
+    setApproving(slot.status === 'rejected' || isFullyApproved(next) ? null : next);
+  };
+  const Item = ({ r, action, note }) => (
+    <div className="glass-soft rounded-xl p-3 flex flex-wrap items-center gap-3" style={{ cursor: 'pointer' }} onClick={() => openDetail(r)} title="แตะเพื่อดูรายละเอียด">
+      <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ fontWeight: 700 }}>{r.id} · {r.machineId} {r.machineName}</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>{r.symptom}</div>
+        <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>ผู้แจ้ง {r.reporter || '-'} · พื้นที่ {r.area || '-'}{r.assignee ? ' · ช่าง ' + r.assignee : ''}{note ? ' · ' + note : ''}</div>
+      </div>
+      {action}
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="glass rounded-3xl p-5">
+        <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>งานของฉัน</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>ใบงานที่รอให้คุณประเมินความเสี่ยง / อนุมัติ / ตรวจรับงาน · แตะที่แถวเพื่อดูรายละเอียด</div>
+        {!isReviewer(currentUser) && <div style={{ marginTop: 8, color: '#ffc04b', fontSize: '0.85rem' }}>เมนูนี้สำหรับ QA / Safety</div>}
+      </div>
+      <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+        <div style={{ fontWeight: 700 }}>รอประเมินความเสี่ยง / อนุมัติ <span className="tag tag-warn">{t.risk.length}</span></div>
+        {t.risk.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รอคุณ</div>}
+        {t.risk.map(x => <Item key={x.r.id} r={x.r} note={'รอ ' + x.label} action={<button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); setApproving(x.r); }}><Icon name="check" size={14} /> ประเมิน / อนุมัติ</button>} />)}
+      </div>
+      <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+        <div style={{ fontWeight: 700 }}>รอตรวจรับงาน <span className="tag tag-warn">{t.accept.length}</span></div>
+        {t.accept.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รอตรวจรับ</div>}
+        {t.accept.map(x => <Item key={x.r.id} r={x.r} note="แตะเพื่อเปิดแล้วกด ตรวจรับงาน" />)}
+      </div>
+      {approving && <ApprovalDialog request={approving} currentUser={currentUser} onClose={() => setApproving(null)} onSubmit={onSubmit} />}
+    </div>
+  );
+}
+
 // ---- เมนู 'ทวนสอบงานซ่อม' : ผู้ทวนสอบกดตรวจสอบหลังช่างปิดงาน → ลายเซ็นขึ้นในช่อง ผจก.ซ่อมบำรุง/วิศวกรรม ของใบแจ้งซ่อม ----
 const VERIFY_USERS = ['tech1'];
 const canVerify = (u) => !!u && VERIFY_USERS.includes(String(u.username || '').toLowerCase());
@@ -788,7 +849,7 @@ function PageVerify({ db, setDb, currentUser, nav }) {
 
 // Export to window globals
 Object.assign(window, {
-  PageQaApprove, PageVerify, canVerify,
+  PageQaApprove, PageVerify, canVerify, PageReviewerWork, isReviewer,
   ACCEPT_ROLES, emptyAcceptance, acceptanceProgress, acceptSlots, isAcceptUser, isQaUser, isSafetyUser, startAcceptance, applyAcceptance,
   GOLDEN_RULES, APPROVAL_ROLES, RISK_LEVELS, blockingRole, nextApprovalRole,
   emptyApprovals, isLegacy, isFullyApproved, isRejected, approvalProgress, awaitingApproval,
