@@ -259,6 +259,14 @@ function DashboardDetailList({ type, db, onBack }) {
     columns = [...columns, ...(type === 'wait' ? [{ label: 'สถานะ', key: 'status' }] : []), { label: 'ผู้รับผิดชอบ', key: 'assignee' }, { label: 'คาดว่าจะแล้วเสร็จ', key: 'eta' }];
   }
 
+  // แตะแถวใบแจ้งซ่อม → กลับหน้าแดชบอร์ดแล้วเปิดหน้าต่างรายละเอียดของใบนั้นทันที (ใช้ตัวเดียวกับหน้าติดตามใบแจ้งซ่อม)
+  const isReq = ['all-requests', 'wait', 'doing', 'done'].includes(type) && columns.length > 0;
+  const openReq = (row) => {
+    if (!row || !row.id) return;
+    try { localStorage.setItem('mifs.track.open', String(row.id)); } catch (e) {}
+    onBack();
+  };
+
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column', background: 'linear-gradient(180deg, #02040d 0%, #050a23 18%, #061640 38%, #053b75 65%, #0a73b8 100%)' }}>
       {/* Sticky Header */}
@@ -280,7 +288,7 @@ function DashboardDetailList({ type, db, onBack }) {
       {/* Scrollable Content */}
       <div style={{ flex: 1, overflow: 'auto', padding: '1rem' }}>
         <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: 'rgba(255,255,255,0.05)', borderRadius: '0.75rem', fontSize: '0.85rem', color: 'var(--ink-dim)' }}>
-          พบ {data.length} รายการ
+          พบ {data.length} รายการ{isReq ? ' · แตะที่แถวเพื่อดูรายละเอียด' : ''}
         </div>
 
         {/* Show areas grid for all-requests when no area selected */}
@@ -313,7 +321,7 @@ function DashboardDetailList({ type, db, onBack }) {
                   </thead>
                   <tbody>
                     {data.map((row, idx) => (
-                      <tr key={idx}>
+                      <tr key={idx} style={isReq ? { cursor: 'pointer' } : undefined} onClick={isReq ? () => openReq(row) : undefined}>
                         {columns.map(col => (
                           <td key={col.key}>
                             {col.key === 'status' ? (
