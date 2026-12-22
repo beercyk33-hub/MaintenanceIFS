@@ -189,7 +189,12 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const T_LEFT = ['ประแจเลื่อน 450mm.', 'ประแจเลื่อน 300 mm.', 'ประแจปากตาย No.6-24mm.', 'ประแจหกเหลี่ยม inch No.1/16" - 3/8"', 'ประแจหกเหลี่ยม mm. No. 1.5-10', 'ชุดไขควง', 'คีมล็อค', 'คีมตัดสายไฟ', 'คีมปากจิ้งจก', 'ชุดบล็อก No.10-24 mm.', 'ชุดดอกต๊าปเกลียว', 'ประแจปอนด์ 1/2"', 'คีมหนีบแหวนปากงอ 9"', 'คีมถ่างแหวน', 'บล็อกลม'];
   const T_FRAG = ['หน้ากากเชื่อม', 'หน้ากากเจีย', 'หลอดไฟ', 'คลิปบอร์ด'];
   const tb = '1px solid #222';
-  const tBox = (on) => <span style={{ display: 'inline-block', width: 13, height: 13, border: '1.5px solid #222', textAlign: 'center', lineHeight: '11px', fontSize: 11, fontWeight: 800 }}>{on ? '✓' : ''}</span>;
+  const tBox = (on) => (
+    <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true" style={{ display: 'inline-block', verticalAlign: 'middle', flexShrink: 0 }}>
+      <rect x="0.75" y="0.75" width="11.5" height="11.5" fill="#fff" stroke="#222" strokeWidth="1.5" />
+      {on && <path d="M2.6 6.9 L5.3 9.6 L10.5 2.9" fill="none" stroke="#222" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>
+  );
   const tCell = (extra) => ({ border: tb, padding: '2px 5px', fontSize: 10.5, height: 21, ...(extra || {}) });
   const tHead = (extra) => ({ border: tb, padding: '3px 5px', fontSize: 11.5, fontWeight: 800, textAlign: 'center', ...(extra || {}) });
   const showTools = tin ? !tin.none : (closed || r.status === 'รอตรวจรับงาน');
@@ -233,9 +238,9 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const cSigImg = (name, duties) => { const a = cSig(name, duties); return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, maxWidth: 90, objectFit: 'contain', verticalAlign: 'middle', marginLeft: 4 }} /> : null; };
   const cfImgs = (list) => list.map(([n, d], i) => { const a = cSig(n, d); return a.length ? <img key={i} src={a[0]} alt="" style={{ maxHeight: 26, maxWidth: String(Math.floor(96 / list.length)) + '%', objectFit: 'contain' }} /> : null; });
   const cfSigBox = (label, list, grow) => (
-    <div style={{ flex: grow || 1, minHeight: 34, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', padding: '0 4px 2px' }}>
+    <div style={{ flex: grow || 1, minHeight: 40, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', padding: '0 4px 6px' }}>
       <div style={{ width: '96%', minHeight: 26, borderBottom: '1px dotted #555', display: 'flex', justifyContent: 'center', alignItems: 'flex-end', gap: 4 }}>{cfImgs(list)}</div>
-      <div style={{ fontSize: 9.5 }}>({label})</div>
+      <div style={{ fontSize: 9.5, lineHeight: 1.5, marginTop: 2 }}>({label})</div>
     </div>
   );
   const cfRow = (left, right) => (
