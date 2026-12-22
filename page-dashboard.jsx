@@ -110,6 +110,13 @@ function PageDashboard({ db, setDb, nav, currentUser, requestLogin }) {
       {/* Live cold-room sensors (incl. WH) */}
       {window.IoTStrip && <window.IoTStrip onOpen={() => nav && nav('iot')} />}
 
+      {/* Recent + Machines + Technicians */}
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
+        {/* ติดตามใบแจ้งซ่อม (ย้ายมาไว้ที่แดชบอร์ด) */}
+        {window.PageRepairTracking && <window.PageRepairTracking db={db} setDb={setDb} nav={nav} currentUser={currentUser} requestLogin={requestLogin} />}
+
+      </div>
+
       {/* Charts */}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))' }}>
         <Card title="สถานะงานซ่อม">
@@ -161,13 +168,6 @@ function PageDashboard({ db, setDb, nav, currentUser, requestLogin }) {
                       },
                     }} />
         </Card>
-      </div>
-
-      {/* Recent + Machines + Technicians */}
-      <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
-        {/* ติดตามใบแจ้งซ่อม (ย้ายมาไว้ที่แดชบอร์ด) */}
-        {window.PageRepairTracking && <window.PageRepairTracking db={db} setDb={setDb} nav={nav} currentUser={currentUser} requestLogin={requestLogin} />}
-
       </div>
     </div>
   );
