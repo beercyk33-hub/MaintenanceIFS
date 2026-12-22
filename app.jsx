@@ -73,6 +73,7 @@ function scopeDb(db, areas) {
 }
 const NAV = [
   { key: 'mywork',       label: 'งานของฉัน',          icon: 'user',     roles: ['Maintenance'] },
+  { key: 'myreview',     label: 'งานของฉัน',          icon: 'user',     reviewer: true },
   { key: 'dashboard',    label: 'Dashboard',          icon: 'dashboard' },
   { key: 'machines',     label: 'รายการเครื่องจักร', icon: 'machine'   },
   { key: 'repair-new',   label: 'เขียนใบแจ้งซ่อม',    icon: 'wrench'    },
@@ -169,7 +170,7 @@ const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false, c
     <aside className={'glass rounded-3xl p-3 sidebar-mobile ' + (mobileOpen ? 'open' : '')}
            style={{ width: collapsed ? '70px' : '240px', position: 'sticky', top: 16, alignSelf: 'flex-start', transition: 'width 0.25s ease', overflow: 'hidden' }}>
       <nav className="flex flex-col gap-1">
-        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.engOnly || window.__engAdmin) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && (!n.users || (currentUser && n.users.includes(String(currentUser.username || '').toLowerCase()))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
+        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.engOnly || window.__engAdmin) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && (!n.users || (currentUser && n.users.includes(String(currentUser.username || '').toLowerCase()))) && (!n.reviewer || (currentUser && window.isReviewer && window.isReviewer(currentUser))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
           <div key={n.key}
                className={'nav-link ' + (route === n.key ? 'active' : '')}
                onClick={() => { onNav(n.key); onCloseMobile(); }}
@@ -236,7 +237,7 @@ function App() {
   const [loginOpen, setLoginOpen] = React.useState(false);
   const [loginMessage, setLoginMessage] = React.useState('');
 
-  const login = (u) => { if (u && u.role === 'Maintenance') setRoute('mywork'); if (u && u.role === 'Reporter') setRoute('repair-new'); setCurrentUser(u); window.saveCurrentUser && window.saveCurrentUser(u); setLoginOpen(false); setLoginMessage(''); };
+  const login = (u) => { if (u && u.role === 'Maintenance') setRoute('mywork'); if (u && u.role === 'Reporter') setRoute('repair-new'); if (u && (u.role === 'QA' || u.role === 'Safety')) setRoute('myreview'); setCurrentUser(u); window.saveCurrentUser && window.saveCurrentUser(u); setLoginOpen(false); setLoginMessage(''); };
   const logout = () => { setCurrentUser(null); window.saveCurrentUser && window.saveCurrentUser(null); };
   const requestLogin = (msg) => { setLoginMessage(msg || ''); setLoginOpen(true); };
 
@@ -437,6 +438,7 @@ function App() {
     case 'verify':       page = (window.PageVerify ? <window.PageVerify {...props} /> : <window.PageDashboard {...props} />); break;
     case 'qa-approve':   page = (window.PageQaApprove ? <window.PageQaApprove {...props} /> : <window.PageDashboard {...props} />); break;
     case 'myjobs':       page = <window.PageMyJobs {...props} />; break;
+    case 'myreview':     page = (window.PageReviewerWork ? <window.PageReviewerWork {...props} /> : <window.PageDashboard {...props} />); break;
     case 'mywork':       page = <window.PageMyWork {...props} />; break;
     case 'admin':        page = adminUnlocked ? <window.PageAdmin {...props} /> : null; break;
     default: page = <window.PageDashboard {...props} />;
