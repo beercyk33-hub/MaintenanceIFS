@@ -1,3 +1,12 @@
+// รูปลายเซ็นจากชื่อ: จับคู่ตามชื่อก่อน ถ้าไม่เจอ (ชีทเก็บลายเซ็นตาม username เช่น 'QA Officer') ให้หาบัญชีผู้ใช้จากชื่อจริงแล้วใช้ลายเซ็นของบัญชีนั้น
+window.__sigImgs = (nameStr, duties) => {
+  const S = window.Sigs; if (!S) return [];
+  return String(nameStr || '').split(/\s*\/\s*/).map(nm => {
+    let img = S.imgsFor(nm, duties)[0];
+    if (!img && window.__userByName) { const u = window.__userByName(nm); if (u && u.username) img = S.byUser(u.username); }
+    return img;
+  }).filter(Boolean);
+};
 // ใบแจ้งซ่อม / แจ้งดำเนินการ — follows the company's paper form (En-Rec.101-17) block by block.
 // Page 1 is the form itself (fixed A4); photos, if any, go on the following page(s).
 // Printable: html2canvas + jsPDF rasterise the sheet into an A4 PDF.
@@ -128,7 +137,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   );
   // ช่องชื่อผู้ลงนาม : ถ้ามีลายเซ็นในระบบให้แสดงเป็นลายเซ็นแทนชื่อ
   const SigFill = ({ name, w, duties }) => {
-    const a = (window.Sigs && name) ? window.Sigs.imgsFor(name, duties || null) : [];
+    const a = (window.Sigs && name) ? window.__sigImgs(name, duties || null) : [];
     return <Fill w={w} style={{ verticalAlign: 'bottom' }}>{a.length ? a.map((src, k) => <img key={k} src={src} alt="" style={{ maxHeight: 30, maxWidth: Math.floor((w || 100) / a.length), objectFit: 'contain', verticalAlign: 'bottom' }} />) : name}</Fill>;
   };
   // multi-line text over ruled lines
@@ -241,7 +250,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
     if (setDb) setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, contamForm: next } : x) }));
     setCfOpen(false);
   };
-  const cSig = (name, duties) => (window.Sigs && name) ? window.Sigs.imgsFor(name, duties || null) : [];
+  const cSig = (name, duties) => (window.Sigs && name) ? window.__sigImgs(name, duties || null) : [];
   const cSigImg = (name, duties) => { const a = cSig(name, duties); return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, maxWidth: 90, objectFit: 'contain', verticalAlign: 'middle', marginLeft: 4 }} /> : null; };
   const cfImgs = (list) => list.map(([n, d], i) => { const a = cSig(n, d); return a.length ? <img key={i} src={a[0]} alt="" style={{ maxHeight: 26, maxWidth: String(Math.floor(96 / list.length)) + '%', objectFit: 'contain' }} /> : null; });
   const cfSigBox = (label, list, grow) => (
@@ -282,8 +291,8 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   // ลายเซ็นจริง (ถ้าผู้ดูแลเพิ่มไว้) — แสดงเฉพาะเมื่อมีชื่อผู้ลงนามจริง; ช่างจะขึ้นเมื่อซ่อมเสร็จแล้วเท่านั้น
   // ช่อง 'ผู้แจ้ง' รับผู้ที่มีหน้าที่เขียนใบแจ้งซ่อม/ตรวจรับงาน, ช่อง 'QA / Safety' รับผู้ที่มีหน้าที่ประเมิน/ตรวจรับงาน (ผู้ที่ไม่ได้ตั้งหน้าที่ไว้ขึ้นได้ทุกช่อง)
   const slotDuties = { 'ผู้แจ้ง': ['report', 'accept'], 'QA / Safety': ['assess', 'accept'] };
-  signatures.forEach(s => { s.imgs = (window.Sigs && s.name && !(s.role === 'ช่างซ่อมบำรุง' && !closed)) ? window.Sigs.imgsFor(s.name, slotDuties[s.role] || null) : []; });
-  const sigInline = (name, duties) => { const a = (window.Sigs && name) ? window.Sigs.imgsFor(name, duties || null) : []; return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, verticalAlign: 'middle', marginLeft: 6 }} /> : null; };
+  signatures.forEach(s => { s.imgs = (window.Sigs && s.name && !(s.role === 'ช่างซ่อมบำรุง' && !closed)) ? window.__sigImgs(s.name, slotDuties[s.role] || null) : []; });
+  const sigInline = (name, duties) => { const a = (window.Sigs && name) ? window.__sigImgs(name, duties || null) : []; return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, verticalAlign: 'middle', marginLeft: 6 }} /> : null; };
 
   return ReactDOM.createPortal(
     <div style={{
