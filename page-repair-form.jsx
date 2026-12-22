@@ -245,7 +245,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   );
   const cfRow = (left, right) => (
     <div style={{ display: 'flex', border: '1px solid #222', borderTop: 'none' }}>
-      <div style={{ flex: 1, padding: '4px 8px', fontSize: 10.5 }}>{left}</div>
+      <div style={{ flex: 1, padding: '4px 8px', fontSize: 10.5, lineHeight: 1.8 }}>{left}</div>
       <div style={{ width: '27%', borderLeft: '1px solid #222', display: 'flex', flexDirection: 'column' }}>{right}</div>
     </div>
   );
@@ -258,7 +258,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const cfDeptName = approved('deptManager') ? slot('deptManager').name : '';
   const cfQaL = [[cfQaName, ['assess']]];
   const cfOwnerName = cfOwnerAcc.status === 'accepted' ? cfOwnerAcc.name : (r.reporter || '');
-  const cfBox = (on, label) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 12, marginBottom: 2 }}>{tBox(on)}<span>{label}</span></span>;
+  const cfBox = (on, label) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 12, marginBottom: 2, lineHeight: 1.8 }}>{tBox(on)}<span>{label}</span></span>;
   const cfSec = (title, tag, children) => (
     <div style={{ border: '1px solid #222', borderTop: 'none', padding: '4px 8px', fontSize: 10.5 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{title}</b><span style={{ fontSize: 9.5, whiteSpace: 'nowrap' }}>{tag}</span></div>
@@ -582,7 +582,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
 
               <div style={{ border: '1px solid #222' }}>
                 <div style={{ display: 'flex' }}>
-                  <div style={{ flex: 1, padding: '4px 8px' }}>
+                  <div style={{ flex: 1, padding: '4px 8px', lineHeight: 1.8 }}>
                     <div>1. ชื่องาน {cfDot(r.title || r.symptom || r.problem || r.description || r.machineName || '', 200)} พื้นที่ {cfDot(r.area || r.line || r.department || '', 70)} วันที่ {cfDot(fmtN(r.date), 70)}</div>
                     <div style={{ marginTop: 4 }}>ลักษณะความเสี่ยง &nbsp;{cfBox(cfRiskA, 'A เสี่ยงต่อการปนเปื้อนต่อผลิตภัณฑ์ / ทำให้เกิดความเสียหายต่อผลิตภัณฑ์')}</div>
                     <div style={{ marginLeft: 82 }}>{cfBox(cfRiskB, 'B เสี่ยงต่อความปลอดภัยของผู้ปฏิบัติงาน')}</div>
