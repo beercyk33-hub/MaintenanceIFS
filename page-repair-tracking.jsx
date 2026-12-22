@@ -284,6 +284,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                  <>
                    <button className="btn btn-ghost" onClick={() => setDetail(null)}>ปิด</button>
                    {detail && window.acceptSlots && window.acceptSlots(currentUser, liveOf(detail)).length > 0 && (<button className="btn btn-primary" onClick={() => doAccept(liveOf(detail))}><Icon name="check" size={14} /> ตรวจรับงาน</button>)}
+                   {detail && window.canVerify && window.canVerify(currentUser) && !liveOf(detail).verify && ['รอตรวจรับงาน','ซ่อมเสร็จ'].includes(liveOf(detail).status) && (<button className="btn btn-primary" onClick={() => window.verifyJob(liveOf(detail), currentUser, setDb)}><Icon name="check" size={14} /> ทวนสอบงานซ่อม</button>)}
                    <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                      <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                    </button>
@@ -398,7 +399,8 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                <>
                  <button className="btn btn-ghost" onClick={() => setDetail(null)}>ปิด</button>
                  {detail && window.acceptSlots && window.acceptSlots(currentUser, liveOf(detail)).length > 0 && (<button className="btn btn-primary" onClick={() => doAccept(liveOf(detail))}><Icon name="check" size={14} /> ตรวจรับงาน</button>)}
-                 <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
+                 {detail && window.canVerify && window.canVerify(currentUser) && !liveOf(detail).verify && ['รอตรวจรับงาน','ซ่อมเสร็จ'].includes(liveOf(detail).status) && (<button className="btn btn-primary" onClick={() => window.verifyJob(liveOf(detail), currentUser, setDb)}><Icon name="check" size={14} /> ทวนสอบงานซ่อม</button>)}
+                   <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                    <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                  </button>
                </>
