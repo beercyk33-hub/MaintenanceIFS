@@ -107,6 +107,9 @@ function PageDashboard({ db, setDb, nav, currentUser, requestLogin }) {
         </div>
       </div>
 
+      {/* Live cold-room sensors (incl. WH) */}
+      {window.IoTStrip && <window.IoTStrip onOpen={() => nav && nav('iot')} />}
+
       {/* Charts */}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))' }}>
         <Card title="สถานะงานซ่อม">
