@@ -178,7 +178,11 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const safetyNeed = (ap.safety && ap.safety.assess && ap.safety.assess.needed) || '';   // chosen by Safety: จำเป็น / ไม่จำเป็น
   const qaGolden = (ap.qaRisk && ap.qaRisk.assess && ap.qaRisk.assess.golden) || '';   // chosen by QA: จำเป็น / ไม่จำเป็น
   const goldenNeeded = !!(ap.safety && Array.isArray(ap.safety.goldenRules) && ap.safety.goldenRules.some(Boolean));
-  const cooRejected = slot('coo').status === 'rejected';
+  // ช่อง 'อนุมัติซ่อม' : เมื่อ QA กดอนุมัติซ่อม (qaApprove) ให้ขึ้นชื่อ/ลายเซ็น COO (ผู้จัดการทั่วไป)
+  const cooRejected = slot('coo').status === 'rejected' || slot('qaApprove').status === 'rejected';
+  const repairApproved = approved('qaApprove') || approved('coo');
+  const cooSigName = approved('coo') ? slot('coo').name : (approved('qaApprove') ? ((window.__cooName && window.__cooName()) || '') : '');
+  const cooSigDate = approved('coo') ? slot('coo').date : (approved('qaApprove') ? slot('qaApprove').date : '');
   const timeText = (d, t) => [d ? fmtN(d) : '', t || ''].filter(Boolean).join(' เวลา ');
 
   // ---- แบบฟอร์ม EN-Rec.227-5 (เครื่องมือและอุปกรณ์ที่นำเข้าซ่อม) แนบท้าย ----
@@ -270,7 +274,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
     { role: 'QA / Safety',              ...(qsNames ? { name: qsNames, date: dOf(accDone(accS) ? accS : accQ) } : (approved('safety') ? sig('safety') : sig('qaRisk'))) },
     { role: 'ช่างซ่อมบำรุง',            name: h.technician, date: closed ? h.endDate : '' },
     { role: 'ผจก.ซ่อมบำรุง/วิศวกรรม',   name: r.verify ? (r.verify.name || '') : '', date: r.verify ? String(r.verify.at || '').slice(0, 10) : '' },
-    { role: 'ผู้จัดการทั่วไป',          ...sig('coo') },
+    { role: 'ผู้จัดการทั่วไป',          name: cooSigName, date: cooSigDate },
   ];
   // ลายเซ็นจริง (ถ้าผู้ดูแลเพิ่มไว้) — แสดงเฉพาะเมื่อมีชื่อผู้ลงนามจริง; ช่างจะขึ้นเมื่อซ่อมเสร็จแล้วเท่านั้น
   // ช่อง 'ผู้แจ้ง' รับผู้ที่มีหน้าที่เขียนใบแจ้งซ่อม/ตรวจรับงาน, ช่อง 'QA / Safety' รับผู้ที่มีหน้าที่ประเมิน/ตรวจรับงาน (ผู้ที่ไม่ได้ตั้งหน้าที่ไว้ขึ้นได้ทุกช่อง)
@@ -453,8 +457,8 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
 
                   <span></span>
                   <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
-                    <Check on={approved('coo')}>อนุมัติซ่อม</Check><Check on={cooRejected}>ไม่อนุมัติซ่อม</Check>
-                    <span style={{ marginLeft: 8 }}>ผู้อนุมัติ : <SigFill w={110} name={slot('coo').status && slot('coo').status !== 'pending' ? slot('coo').name : ''} /> (ผู้จัดการทั่วไป)</span>
+                    <Check on={repairApproved}>อนุมัติซ่อม</Check><Check on={cooRejected}>ไม่อนุมัติซ่อม</Check>
+                    <span style={{ marginLeft: 8 }}>ผู้อนุมัติ : <SigFill w={110} name={cooSigName} /> (ผู้จัดการทั่วไป)</span>
                   </div>
                 </div>
               </Row>
