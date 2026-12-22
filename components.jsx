@@ -127,7 +127,7 @@ const URGENCY_COLORS = {
 };
 
 // ชื่อที่แสดงของสถานะ (ค่าที่เก็บในข้อมูลไม่เปลี่ยน)
-const STATUS_LABELS = { 'รอประเมิน': 'รอช่างประเมินหน้างาน', 'รอมอบหมาย': 'รอช่างประเมินหน้างาน' };
+const STATUS_LABELS = { 'รออนุมัติ': 'รอประเมินความเสี่ยง', 'รอประเมิน': 'รอช่างประเมินหน้างาน', 'รอมอบหมาย': 'รอช่างประเมินหน้างาน' };
 window.statusLabel = (v) => STATUS_LABELS[v] || v;
 const StatusTag = ({ value, colorMap = STATUS_COLORS }) => {
   const c = colorMap[value] || 'muted';
