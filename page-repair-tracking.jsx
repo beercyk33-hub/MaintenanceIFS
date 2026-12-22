@@ -39,7 +39,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   // ไม่มีสถานะ "รอมอบหมาย" แล้ว — ใบเก่าที่ค้างสถานะนี้นับเป็น "รอช่างประเมินหน้างาน"
   const normSt = (st) => (st === 'รอมอบหมาย' ? 'รอประเมิน' : st);
   // ตรวจรับงานแล้ว (ในส่วนของฉัน) → งานหายจากรายการรอตรวจรับงานของคนนั้น
-  const doneByMe = (r) => !!currentUser && r.status === 'รอตรวจรับงาน' && ['QA', 'Safety', 'Reporter'].includes(currentUser.role) && !!window.acceptSlots && window.acceptSlots(currentUser, r).length === 0;
+  const doneByMe = (r) => !!currentUser && r.status === 'รอตรวจรับงาน' && (window.isAcceptUser ? window.isAcceptUser(currentUser) : ['QA', 'Safety', 'Reporter'].includes(currentUser.role)) && !!window.acceptSlots && window.acceptSlots(currentUser, r).length === 0;
 
   // Counts per status (incl. legacy records with unknown status falling back to "รอรับงาน")
   const counts = React.useMemo(() => {
