@@ -733,6 +733,19 @@ function PageQaApprove({ db, setDb, currentUser }) {
 const VERIFY_USERS = ['tech1'];
 const canVerify = (u) => !!u && VERIFY_USERS.includes(String(u.username || '').toLowerCase());
 const VERIFY_OPEN = ['รอตรวจรับงาน', 'ซ่อมเสร็จ'];   // หลังช่างปิดงานแล้ว
+async function verifyJob(r, currentUser, setDb) {
+  if (!currentUser) { window.__requestLogin && window.__requestLogin('กรุณาเข้าสู่ระบบเพื่อทวนสอบงานซ่อม'); return; }
+  if (!canVerify(currentUser)) { toast('warning', 'บัญชีนี้ไม่มีสิทธิ์ทวนสอบงานซ่อม'); return; }
+  if (!VERIFY_OPEN.includes(r.status)) { toast('warning', 'ทวนสอบได้หลังช่างปิดงานแล้วเท่านั้น'); return; }
+  const res = await window.Swal.fire({ icon: 'question', title: 'ทวนสอบงานซ่อม ' + r.id,
+    text: 'ยืนยันว่าตรวจสอบงานซ่อมนี้แล้ว ลายเซ็นของคุณจะขึ้นในช่อง ผจก.ซ่อมบำรุง/วิศวกรรม ของใบแจ้งซ่อม',
+    showCancelButton: true, confirmButtonText: 'ตรวจสอบแล้ว', cancelButtonText: 'ยกเลิก' });
+  if (!res.isConfirmed) return;
+  const v = { by: currentUser.username, name: currentUser.name || '', at: new Date().toISOString() };
+  setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, verify: v } : x) }));
+  toast('success', 'ทวนสอบเรียบร้อย');
+}
+window.verifyJob = verifyJob;
 function PageVerify({ db, setDb, currentUser, nav }) {
   const openDetail = (r) => { try { localStorage.setItem('mifs.track.open', String(r.id)); } catch (e) {} if (nav) nav('repair-track'); };
   const reqs = (db && db.repairRequests) || [];
@@ -740,18 +753,7 @@ function PageVerify({ db, setDb, currentUser, nav }) {
   const closedOf = (r) => String(r.closedAt || r.completedAt || r.repairedAt || r._updatedAt || '');
   const pending = reqs.filter(r => VERIFY_OPEN.includes(r.status) && !r.verify).sort((a, b) => closedOf(b).localeCompare(closedOf(a)));
   const done = reqs.filter(r => r.verify).sort((a, b) => String(b.verify.at || '').localeCompare(String(a.verify.at || ''))).slice(0, 10);
-  const doVerify = async (r) => {
-    if (!currentUser) { window.__requestLogin && window.__requestLogin('กรุณาเข้าสู่ระบบเพื่อทวนสอบงานซ่อม'); return; }
-    if (!mine) { toast('warning', 'บัญชีนี้ไม่มีสิทธิ์ทวนสอบงานซ่อม'); return; }
-    if (!VERIFY_OPEN.includes(r.status)) { toast('warning', 'ทวนสอบได้หลังช่างปิดงานแล้วเท่านั้น'); return; }
-    const res = await window.Swal.fire({ icon: 'question', title: 'ทวนสอบงานซ่อม ' + r.id,
-      text: 'ยืนยันว่าตรวจสอบงานซ่อมนี้แล้ว ลายเซ็นของคุณจะขึ้นในช่อง ผจก.ซ่อมบำรุง/วิศวกรรม ของใบแจ้งซ่อม',
-      showCancelButton: true, confirmButtonText: 'ตรวจสอบแล้ว', cancelButtonText: 'ยกเลิก' });
-    if (!res.isConfirmed) return;
-    const v = { by: currentUser.username, name: currentUser.name || '', at: new Date().toISOString() };
-    setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, verify: v } : x) }));
-    toast('success', 'ทวนสอบเรียบร้อย');
-  };
+  const doVerify = (r) => verifyJob(r, currentUser, setDb);
   const Item = ({ r, action }) => (
     <div className="glass-soft rounded-xl p-3 flex flex-wrap items-center gap-3" style={{ cursor: nav ? 'pointer' : 'default' }} onClick={() => openDetail(r)} title="แตะเพื่อดูรายละเอียด">
       <div style={{ flex: 1, minWidth: 220 }}>
