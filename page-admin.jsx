@@ -15,6 +15,7 @@ function PageAdmin({ db, setDb, nav }) {
     { key: 'pm',          label: 'รายการ PM',     icon: 'calendar' },
     { key: 'users',       label: 'ผู้ใช้งาน',     icon: 'shield' },
     { key: 'sync',        label: 'การเชื่อมต่อ', icon: 'link' },
+    { key: 'notify',      label: 'ทดสอบแจ้งเตือน', icon: 'bell' },
   ];
 
   return (
@@ -49,6 +50,7 @@ function PageAdmin({ db, setDb, nav }) {
           {tab === 'pm'          && <AdminPM db={db} setDb={setDb} />}
           {tab === 'users'       && <AdminUsers db={db} setDb={setDb} />}
           {tab === 'sync'        && <AdminSync db={db} setDb={setDb} />}
+          {tab === 'notify'      && <AdminNotifyTest db={db} />}
         </div>
       </Card>
     </div>
@@ -618,6 +620,86 @@ function AdminTechnicians({ db, setDb }) {
               </div>
             );
           })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdminNotifyTest({ db }) {
+  const SCEN = [
+    { key: 'new',    label: 'ใบแจ้งซ่อมใหม่',                    ev: { kind: 'new' } },
+    { key: 'assign', label: 'มอบหมายงานให้ช่าง',                 ev: { kind: 'assign' } },
+    { key: 'wait',   label: 'รอ QA / Safety ประเมินความเสี่ยง',  ev: { kind: 'status', st: 'รออนุมัติ' } },
+    { key: 'qa',     label: 'QA ประเมินแล้ว',                    ev: { kind: 'approve', k: 'qaRisk' } },
+    { key: 'sf',     label: 'Safety ประเมินแล้ว',                ev: { kind: 'approve', k: 'safety' } },
+    { key: 'qaap',   label: 'QA อนุมัติซ่อม',                    ev: { kind: 'approve', k: 'qaApprove' } },
+    { key: 'recv',   label: 'รอรับงาน (QA อนุมัติแล้ว)',         ev: { kind: 'status', st: 'รอรับงาน' } },
+    { key: 'accept', label: 'ซ่อมเสร็จ รอตรวจรับงาน',            ev: { kind: 'status', st: 'รอตรวจรับงาน' } },
+    { key: 'rej',    label: 'ไม่อนุมัติ',                        ev: { kind: 'reject', k: 'qaRisk' } },
+    { key: 'rec',    label: 'บันทึกการซ่อม',                     ev: { kind: 'record' } },
+  ];
+  const AREAS = ['PRP', 'PRC', 'PRB', 'UHT', 'OFFICE', 'WH', 'QC', 'HR', 'RD', 'ACC', 'SHE', 'Env', 'Eng'];
+  const techs = (db.technicians || []).map(t => t && t.name).filter(Boolean);
+  const [scen, setScen] = React.useState('new');
+  const [area, setArea] = React.useState('PRP');
+  const [assignee, setAssignee] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [res, setRes] = React.useState(null);
+  const sc = SCEN.find(x => x.key === scen) || SCEN[0];
+  const run = async (mode) => {
+    if (mode === 'send') {
+      const ok = await window.Swal.fire({ icon: 'warning', title: 'ส่งทดสอบถึงผู้รับจริง?', text: 'ผู้ใช้ที่เกี่ยวข้องจะได้รับแจ้งเตือนหัวข้อ [ทดสอบ] บนเครื่องจริง', showCancelButton: true, confirmButtonText: 'ส่ง', cancelButtonText: 'ยกเลิก' });
+      if (!ok.isConfirmed) return;
+    }
+    setBusy(true); setRes(null);
+    try {
+      const r = await window.Push.test({ mode, ...sc.ev, area, assignee });
+      setRes({ mode, ...r });
+    } catch (e) { setRes({ ok: false, error: String(e.message || e) }); }
+    setBusy(false);
+  };
+  const sel = { width: '100%' };
+  return (
+    <div className="flex flex-col gap-4">
+      <div style={{ fontSize: '0.86rem', color: 'var(--ink-dim)' }}>
+        จำลองเหตุการณ์ในใบแจ้งซ่อม เพื่อดูว่าใครจะได้รับแจ้งเตือน (ข้อความเป็นข้อความทดสอบ ไม่แตะข้อมูลใบแจ้งซ่อมจริง)
+      </div>
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+        <div className="field"><label>เหตุการณ์</label>
+          <select className="input" style={sel} value={scen} onChange={e => setScen(e.target.value)}>
+            {SCEN.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select></div>
+        <div className="field"><label>พื้นที่ / แผนกของใบแจ้งซ่อม</label>
+          <select className="input" style={sel} value={area} onChange={e => setArea(e.target.value)}>
+            {AREAS.map(a => <option key={a} value={a}>{a}</option>)}
+          </select></div>
+        <div className="field"><label>ช่างที่รับผิดชอบ (ถ้ามี)</label>
+          <select className="input" style={sel} value={assignee} onChange={e => setAssignee(e.target.value)}>
+            <option value="">— ไม่ระบุ —</option>
+            {techs.map(t => <option key={t} value={t}>{t}</option>)}
+          </select></div>
+      </div>
+      <div className="flex gap-2 flex-wrap">
+        <button className="btn btn-ghost" disabled={busy} onClick={() => run('preview')}>ดูผู้รับ (ยังไม่ส่ง)</button>
+        <button className="btn btn-ghost" disabled={busy} onClick={() => run('self')}>ส่งทดสอบมาที่เครื่องฉัน</button>
+        <button className="btn btn-primary" disabled={busy} onClick={() => run('send')}>ส่งทดสอบถึงผู้รับจริง</button>
+      </div>
+      {busy && <div style={{ color: 'var(--ink-dim)' }}>กำลังดำเนินการ...</div>}
+      {res && res.ok === false && <div className="glass-soft rounded-3xl p-3" style={{ color: '#ff9bb0' }}>ไม่สำเร็จ: {res.error || 'ไม่ทราบสาเหตุ'}</div>}
+      {res && res.ok !== false && res.mode === 'preview' && (
+        <div className="glass-soft rounded-3xl p-4 flex flex-col gap-2">
+          <div style={{ fontWeight: 700 }}>{res.title}</div>
+          <div style={{ fontSize: '0.86rem', color: 'var(--ink-dim)' }}>{res.body}</div>
+          <div style={{ fontSize: '0.86rem' }}>ผู้รับ {(res.recips || []).length} เครื่อง{(res.recips || []).length === 0 ? ' (ไม่มีใครเปิดรับแจ้งเตือนตรงเงื่อนไขนี้)' : ''}</div>
+          {(res.recips || []).map((x, i) => (
+            <div key={i} style={{ fontSize: '0.85rem' }}>{x.username || '(ไม่มีชื่อ)'} · {x.role}{x.dept ? ' · ' + x.dept : ''}</div>
+          ))}
+        </div>
+      )}
+      {res && res.ok !== false && res.mode !== 'preview' && (
+        <div className="glass-soft rounded-3xl p-4" style={{ fontSize: '0.9rem' }}>
+          ส่งสำเร็จ {res.sent || 0} เครื่อง{res.mode === 'self' && !(res.sent > 0) ? ' · ไม่พบการสมัครรับแจ้งเตือนของบัญชีคุณ (เปิดแจ้งเตือนบนเครื่องนี้ก่อน)' : ''}
         </div>
       )}
     </div>
