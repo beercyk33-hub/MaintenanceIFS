@@ -123,7 +123,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const Fill = ({ children, w, style }) => (
     <span style={{
       display: 'inline-block', minWidth: w || 60, borderBottom: '1px dotted #555', padding: '0 4px', textAlign: 'center',
-      lineHeight: 1.25, ...style,
+      lineHeight: 1.6, ...style,
     }}>{children || ' '}</span>
   );
   // ช่องชื่อผู้ลงนาม : ถ้ามีลายเซ็นในระบบให้แสดงเป็นลายเซ็นแทนชื่อ
@@ -140,7 +140,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
     }}>{text || ''}</div>
   );
   const Row = ({ children, style }) => (
-    <div style={{ padding: '4px 8px', borderBottom: '1px solid ' + LINE, ...style }}>{children}</div>
+    <div style={{ padding: '4px 8px 6px', borderBottom: '1px solid ' + LINE, ...style }}>{children}</div>
   );
   // photo attachment strip on page 1: 3 unframed slots (blank space when there is no photo)
   const PhotoStrip = ({ title, photos }) => (
@@ -344,13 +344,13 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
       <div style={{ flex: 1, overflow: 'auto', padding: zoom < 1 ? '8px' : '20px', display: 'flex', justifyContent: 'center', WebkitOverflowScrolling: 'touch' }}>
         <div ref={sheetRef} style={{
           width: '210mm', flexShrink: 0, alignSelf: 'flex-start', background: '#fff', color: INK,
-          fontFamily: '"Sarabun", "Noto Sans Thai", sans-serif', fontSize: 11.5, lineHeight: 1.35,
+          fontFamily: '"Sarabun", "Noto Sans Thai", sans-serif', fontSize: 11.5, lineHeight: 1.55,
           boxShadow: '0 30px 60px -20px rgba(0,0,0,0.6)',
           zoom: capturing ? 1 : zoom,
         }}>
           {/* ================= PAGE 1 : THE FORM ================= */}
           <div style={{ height: '297mm', boxSizing: 'border-box', padding: '9mm 10mm 8mm', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9.5, marginBottom: 2 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9.5, marginBottom: 6, lineHeight: 1.6 }}>
               <div>
                 <div style={{ fontWeight: 600 }}>บริษัท อินดัสเทรียล ฟู้ด ซัพพลาย จำกัด</div>
                 <div>INDUSTRIAL FOODS SUPPLY CO.,LTD</div>
