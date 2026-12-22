@@ -645,8 +645,9 @@ function acceptanceProgress(r) {
   return { accepted: ACCEPT_ROLES.filter(x => a[x.key] && a[x.key].status === 'accepted').length, total: ACCEPT_ROLES.length };
 }
 // บัญชี QA / Safety จริงบางบัญชีตั้งบทบาทเป็น Admin แต่อยู่แผนก QA/QC หรือ Safety → นับเป็น QA / Safety ด้วย
-const isQaUser = (u) => !!u && (u.role === 'QA' || (u.role === 'Admin' && /qa|qc|คุณภาพ|quality/i.test(String(u.department || ''))));
-const isSafetyUser = (u) => !!u && (u.role === 'Safety' || (u.role === 'Admin' && /safety|she|ความปลอดภัย/i.test(String(u.department || ''))));
+const userDept = (u) => String((u && u.department) || (window.__deptOf && u ? window.__deptOf(u.username) : '') || '');
+const isQaUser = (u) => !!u && (u.role === 'QA' || (u.role === 'Admin' && /qa|qc|คุณภาพ|quality/i.test(userDept(u))));
+const isSafetyUser = (u) => !!u && (u.role === 'Safety' || (u.role === 'Admin' && /safety|she|ความปลอดภัย/i.test(userDept(u))));
 const isAcceptUser = (u) => !!u && (u.role === 'Reporter' || isQaUser(u) || isSafetyUser(u));
 // ช่องตรวจรับที่ user คนนี้ทำได้ — เฉพาะผู้ที่ล็อกอินและเกี่ยวข้องเท่านั้น (ผู้แจ้งซ่อมของพื้นที่นั้น / QA / Safety)
 function acceptSlots(user, r) {
