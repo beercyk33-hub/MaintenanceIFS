@@ -194,6 +194,10 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const passedApproval = PAST_APPROVAL.includes(r.status) && slot('coo').status !== 'rejected' && slot('qaApprove').status !== 'rejected';
   const repairApproved = approved('qaApprove') || approved('coo') || passedApproval;
   const cooSigName = approved('coo') ? slot('coo').name : (repairApproved ? ((window.__cooName && window.__cooName()) || '') : '');
+  // เจ้าของพื้นที่ (ผจก.แผนกที่ดูแลพื้นที่) : ขึ้นเมื่อใบงานผ่านการอนุมัติแล้ว
+  const areaMgr = window.__areaManager ? window.__areaManager(r.area) : null;
+  const ownerName = approved('deptManager') ? slot('deptManager').name : (repairApproved && areaMgr ? areaMgr.name : '');
+  const ownerDate = approved('deptManager') ? slot('deptManager').date : (repairApproved ? (slot('safety').date || slot('qaRisk').date || '') : '');
   const cooSigDate = approved('coo') ? slot('coo').date : (approved('qaApprove') ? slot('qaApprove').date : (repairApproved ? (slot('safety').date || slot('qaRisk').date || '') : ''));
   const timeText = (d, t) => [d ? fmtN(d) : '', t || ''].filter(Boolean).join(' เวลา ');
 
@@ -399,7 +403,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', justifyContent: 'flex-end', marginTop: 4 }}>
-                  <span>ผู้แจ้ง : <Fill w={130}>{r.reporter}</Fill> (หัวหน้างาน)</span>
+                  <span>ผู้แจ้ง : <SigFill w={130} name={r.reporter} duties={['report']} /> (หัวหน้างาน)</span>
                   <span>วันที่ <Fill w={90}>{fmtN(r.date)}</Fill></span>
                 </div>
               </Row>
@@ -442,10 +446,10 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
                   <Lines text={requestCause} rows={3} style={{ flex: 1 }} />
                 </div>
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'baseline', marginTop: 4 }}>
-                  <span>เจ้าของพื้นที่ : <SigFill w={150} name={sig('deptManager').name} /> (ผจก.แผนก/ผจก.)</span>
+                  <span>เจ้าของพื้นที่ : <SigFill w={150} name={ownerName} /> (ผจก.แผนก/ผจก.)</span>
                 </div>
                 <div style={{ textAlign: 'right', marginTop: 2 }}>
-                  วันที่ <Fill w={100}>{fmtN(sig('deptManager').date)}</Fill>
+                  วันที่ <Fill w={100}>{fmtN(ownerDate)}</Fill>
                 </div>
               </Row>
 
