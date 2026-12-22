@@ -180,9 +180,12 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const goldenNeeded = !!(ap.safety && Array.isArray(ap.safety.goldenRules) && ap.safety.goldenRules.some(Boolean));
   // ช่อง 'อนุมัติซ่อม' : เมื่อ QA กดอนุมัติซ่อม (qaApprove) ให้ขึ้นชื่อ/ลายเซ็น COO (ผู้จัดการทั่วไป)
   const cooRejected = slot('coo').status === 'rejected' || slot('qaApprove').status === 'rejected';
-  const repairApproved = approved('qaApprove') || approved('coo');
-  const cooSigName = approved('coo') ? slot('coo').name : (approved('qaApprove') ? ((window.__cooName && window.__cooName()) || '') : '');
-  const cooSigDate = approved('coo') ? slot('coo').date : (approved('qaApprove') ? slot('qaApprove').date : '');
+  // ใบงานที่ผ่านขั้นอนุมัติไปแล้ว (รอรับงาน/กำลังซ่อม/ปิดงาน ...) ถือว่าอนุมัติซ่อมแล้ว แม้ใบเก่าที่ไม่มีบันทึก qaApprove
+  const PAST_APPROVAL = ['รอรับงาน', 'กำลังดำเนินการ', 'รออะไหล่', 'รอตรวจรับงาน', 'ซ่อมเสร็จ'];
+  const passedApproval = PAST_APPROVAL.includes(r.status) && slot('coo').status !== 'rejected' && slot('qaApprove').status !== 'rejected';
+  const repairApproved = approved('qaApprove') || approved('coo') || passedApproval;
+  const cooSigName = approved('coo') ? slot('coo').name : (repairApproved ? ((window.__cooName && window.__cooName()) || '') : '');
+  const cooSigDate = approved('coo') ? slot('coo').date : (approved('qaApprove') ? slot('qaApprove').date : (repairApproved ? (slot('safety').date || slot('qaRisk').date || '') : ''));
   const timeText = (d, t) => [d ? fmtN(d) : '', t || ''].filter(Boolean).join(' เวลา ');
 
   // ---- แบบฟอร์ม EN-Rec.227-5 (เครื่องมือและอุปกรณ์ที่นำเข้าซ่อม) แนบท้าย ----
