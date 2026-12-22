@@ -644,12 +644,11 @@ function acceptanceProgress(r) {
   const a = (r && r.acceptance) || {};
   return { accepted: ACCEPT_ROLES.filter(x => a[x.key] && a[x.key].status === 'accepted').length, total: ACCEPT_ROLES.length };
 }
-// ช่องตรวจรับที่ user คนนี้ทำได้ (Admin ทำแทนได้ทุกช่องที่ยังรอ)
+// ช่องตรวจรับที่ user คนนี้ทำได้ — เฉพาะผู้ที่ล็อกอินและเกี่ยวข้องเท่านั้น (ผู้แจ้งซ่อมของพื้นที่นั้น / QA / Safety)
 function acceptSlots(user, r) {
   if (!user || !r || r.status !== 'รอตรวจรับงาน') return [];
   const a = r.acceptance || emptyAcceptance();
   const pend = ACCEPT_ROLES.filter(x => !(a[x.key] && a[x.key].status === 'accepted'));
-  if (user.role === 'Admin') return pend;
   const sn = (t) => String(t || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ)\s*/, '').split(/\s+/)[0];
   return pend.filter(x =>
     (x.key === 'qa' && user.role === 'QA') ||
