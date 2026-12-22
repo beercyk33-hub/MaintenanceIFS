@@ -729,9 +729,63 @@ function PageQaApprove({ db, setDb, currentUser }) {
   );
 }
 
+// ---- เมนู 'ทวนสอบงานซ่อม' : ผู้ทวนสอบกดตรวจสอบหลังช่างปิดงาน → ลายเซ็นขึ้นในช่อง ผจก.ซ่อมบำรุง/วิศวกรรม ของใบแจ้งซ่อม ----
+const VERIFY_USERS = ['tech1'];
+const canVerify = (u) => !!u && VERIFY_USERS.includes(String(u.username || '').toLowerCase());
+const VERIFY_OPEN = ['รอตรวจรับงาน', 'ซ่อมเสร็จ'];   // หลังช่างปิดงานแล้ว
+function PageVerify({ db, setDb, currentUser }) {
+  const reqs = (db && db.repairRequests) || [];
+  const mine = canVerify(currentUser);
+  const closedOf = (r) => String(r.closedAt || r.completedAt || r.repairedAt || r._updatedAt || '');
+  const pending = reqs.filter(r => VERIFY_OPEN.includes(r.status) && !r.verify).sort((a, b) => closedOf(b).localeCompare(closedOf(a)));
+  const done = reqs.filter(r => r.verify).sort((a, b) => String(b.verify.at || '').localeCompare(String(a.verify.at || ''))).slice(0, 10);
+  const doVerify = async (r) => {
+    if (!currentUser) { window.__requestLogin && window.__requestLogin('กรุณาเข้าสู่ระบบเพื่อทวนสอบงานซ่อม'); return; }
+    if (!mine) { toast('warning', 'บัญชีนี้ไม่มีสิทธิ์ทวนสอบงานซ่อม'); return; }
+    if (!VERIFY_OPEN.includes(r.status)) { toast('warning', 'ทวนสอบได้หลังช่างปิดงานแล้วเท่านั้น'); return; }
+    const res = await window.Swal.fire({ icon: 'question', title: 'ทวนสอบงานซ่อม ' + r.id,
+      text: 'ยืนยันว่าตรวจสอบงานซ่อมนี้แล้ว ลายเซ็นของคุณจะขึ้นในช่อง ผจก.ซ่อมบำรุง/วิศวกรรม ของใบแจ้งซ่อม',
+      showCancelButton: true, confirmButtonText: 'ตรวจสอบแล้ว', cancelButtonText: 'ยกเลิก' });
+    if (!res.isConfirmed) return;
+    const v = { by: currentUser.username, name: currentUser.name || '', at: new Date().toISOString() };
+    setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(x => x.id === r.id ? { ...x, verify: v } : x) }));
+    toast('success', 'ทวนสอบเรียบร้อย');
+  };
+  const Item = ({ r, action }) => (
+    <div className="glass-soft rounded-xl p-3 flex flex-wrap items-center gap-3">
+      <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ fontWeight: 700 }}>{r.id} · {r.machineId} {r.machineName}</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>{r.symptom}</div>
+        <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>พื้นที่ {r.area || '-'}{r.assignee ? ' · ช่าง ' + r.assignee : ''} · สถานะ {r.status}</div>
+      </div>
+      {action}
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="glass rounded-3xl p-5">
+        <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>ทวนสอบงานซ่อม</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>หลังช่างปิดงานแล้ว กด "ตรวจสอบแล้ว" ลายเซ็นของคุณจะขึ้นในช่อง ผจก.ซ่อมบำรุง/วิศวกรรม ของใบแจ้งซ่อม</div>
+        {!mine && <div style={{ marginTop: 8, color: '#ffc04b', fontSize: '0.85rem' }}>บัญชีนี้ดูรายการได้อย่างเดียว ไม่มีสิทธิ์กดทวนสอบ</div>}
+      </div>
+      <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+        <div style={{ fontWeight: 700 }}>รอทวนสอบ <span className="tag tag-warn">{pending.length}</span></div>
+        {pending.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รอทวนสอบ</div>}
+        {pending.map(r => <Item key={r.id} r={r} action={mine ? <button className="btn btn-primary btn-sm" onClick={() => doVerify(r)}><Icon name="check" size={14} /> ตรวจสอบแล้ว</button> : null} />)}
+      </div>
+      {done.length > 0 && (
+        <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+          <div style={{ fontWeight: 700 }}>ทวนสอบแล้วล่าสุด</div>
+          {done.map(r => <Item key={r.id} r={r} action={<span style={{ fontSize: '0.75rem', color: '#34e3a5' }}>{r.verify.name} · {String(r.verify.at || '').slice(0, 10)}</span>} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Export to window globals
 Object.assign(window, {
-  PageQaApprove,
+  PageQaApprove, PageVerify, canVerify,
   ACCEPT_ROLES, emptyAcceptance, acceptanceProgress, acceptSlots, isAcceptUser, isQaUser, isSafetyUser, startAcceptance, applyAcceptance,
   GOLDEN_RULES, APPROVAL_ROLES, RISK_LEVELS, blockingRole, nextApprovalRole,
   emptyApprovals, isLegacy, isFullyApproved, isRejected, approvalProgress, awaitingApproval,
