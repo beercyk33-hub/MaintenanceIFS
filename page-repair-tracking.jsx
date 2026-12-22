@@ -287,9 +287,6 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                    <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                      <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                    </button>
-                   {!ro2 && <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
-                     <Icon name="edit" size={14} /> บันทึกประวัติการซ่อม
-                   </button>}
                  </>
                }>
           {detail && <RepairDetail r={liveOf(detail)} db={db} />}
@@ -404,9 +401,6 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                  <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                    <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
                  </button>
-                 {!ro2 && <button className="btn btn-primary" onClick={() => { setDetail(null); nav('repair-rec'); localStorage.setItem('mifs.record.focus', detail?.id || ''); }}>
-                   <Icon name="edit" size={14} /> บันทึกประวัติการซ่อม
-                 </button>}
                </>
              }>
         {detail && <RepairDetail r={liveOf(detail)} db={db} />}
