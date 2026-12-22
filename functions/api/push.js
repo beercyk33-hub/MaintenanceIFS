@@ -207,8 +207,9 @@ export async function onRequest(context) {
 
   let body;
   try { body = await req.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
-  const actorSub = String(body.actorSub || '');          // the device that made the change does not need to be told
-  const events = (Array.isArray(body.events) ? body.events : []).slice(0, 6);
+  const TEST = !!body.test;
+  const actorSub = TEST ? '' : String(body.actorSub || '');          // the device that made the change does not need to be told
+  const events = TEST ? [{ kind: String(body.kind || 'new'), st: String(body.st || ''), k: String(body.k || 'qaRisk'), id: 'TEST' }] : (Array.isArray(body.events) ? body.events : []).slice(0, 6);
   if (!events.length) return json({ ok: true, sent: 0 });
 
   const [reqRows, subRows] = await Promise.all([sheetList('RepairRequests'), sheetList('PushSubs')]);
@@ -216,11 +217,12 @@ export async function onRequest(context) {
   const msgs = [];
   const safetyDone = new Set(events.filter(e => e && e.kind === 'approve' && e.k === 'safety').map(e => String(e.id)));
   for (const ev of events) {
-    const row = byId.get(String(ev && ev.id));
-    if (!checkEvent(ev, row)) continue;
+    const row = TEST ? { id: 'TEST', area: String(body.area || ''), assignee: String(body.assignee || ''), machineId: 'ทดสอบ', machineName: 'ระบบแจ้งเตือน', symptom: 'ข้อความทดสอบ', status: String(body.st || ''), approvals: '{}', urgency: '' } : byId.get(String(ev && ev.id));
+    if (!TEST && !checkEvent(ev, row)) continue;
     // เหตุการณ์ "มอบหมาย" / "Safety อนุมัติ" แจ้งไปแล้ว ไม่แจ้งสถานะซ้ำ
     if (ev.kind === 'status' && ev.st === 'รอประเมิน') continue;
-    const m = buildMessage(ev, row);
+    const m0 = buildMessage(ev, row);
+    const m = m0 && TEST ? { ...m0, title: '[ทดสอบ] ' + m0.title } : m0;
     if (m) msgs.push({ ...m, reqId: String(row.id), kind: ev.kind, area: String(row.area || ''), assignee: String(row.assignee || ''), aud: audienceOf(ev, row) });
   }
   const targets = subRows.filter(s => s.endpoint && s.p256dh && s.auth && String(s.id) !== actorSub).slice(0, 300);
@@ -243,20 +245,32 @@ export async function onRequest(context) {
   // ชื่อผู้ใช้ → ชื่อจริง (ไว้จับคู่กับช่างผู้รับผิดชอบ)
   const nameOf = new Map();
   const deptOf = new Map();
-  if (msgs.some(m => m.aud && ((m.aud.names && m.aud.names.some(Boolean)) || (m.aud.areas && m.aud.areas.length)))) {
-    try { for (const u of await sheetList('Users')) { const k = String(u.username || '').toLowerCase(); nameOf.set(k, String(u.name || '')); deptOf.set(k, String(u.department || '')); } } catch (e) {}
+  const roleU = new Map();
+  if (TEST || msgs.some(m => m.aud && ((m.aud.names && m.aud.names.some(Boolean)) || (m.aud.areas && m.aud.areas.length)))) {
+    try { for (const u of await sheetList('Users')) { const k = String(u.username || '').toLowerCase(); nameOf.set(k, String(u.name || '')); deptOf.set(k, String(u.department || '')); roleU.set(k, String(u.role || '')); } } catch (e) {}
   }
   const pick = (m) => targets.filter(s => s.role === 'Admin'
     || ((m.aud && m.aud.roles) || []).includes(s.role)
     || ((m.aud && m.aud.names) || []).some(n => sameName(n, nameOf.get(String(s.username || '').toLowerCase())))
     || (['Reporter', 'DeptManager', 'QA', 'Safety'].includes(s.role) && ((m.aud && m.aud.areas) || []).some(x => (deptAreas(deptOf.get(String(s.username || '').toLowerCase())) || []).includes(x))));
 
+  let OVERRIDE = null;
+  if (TEST) {
+    const me = String(body.actor || '').toLowerCase();
+    if (roleU.get(me) !== 'Admin') return json({ ok: false, error: 'ต้องเป็น Admin เท่านั้น' }, 403);
+    const m = msgs[0];
+    if (!m) return json({ ok: false, error: 'สร้างข้อความทดสอบไม่ได้' });
+    const mode = String(body.mode || 'preview');
+    const list = mode === 'self' ? targets.filter(s => String(s.username || '').toLowerCase() === me) : pick(m);
+    if (mode === 'preview') return json({ ok: true, mode, title: m.title, body: m.body, devices: list.length, recips: list.map(s => ({ username: String(s.username || ''), role: String(s.role || ''), dept: deptOf.get(String(s.username || '').toLowerCase()) || '' })) });
+    msgs.length = 0; msgs.push(m); OVERRIDE = list;
+  }
   const dead = [];
   let sent = 0, budget = MAX_SENDS;
   const stats = {};
   for (const m of msgs) {
     const payload = JSON.stringify({ title: m.title, body: m.body, tag: 'req-' + m.reqId, url: SITE, reqId: m.reqId });
-    await Promise.all(pick(m).slice(0, Math.max(0, budget)).map(async (s) => {
+    await Promise.all((OVERRIDE || pick(m)).slice(0, Math.max(0, budget)).map(async (s) => {
       budget--;
       try {
         const st = await sendOne(s, payload, keys).catch(e => { const k = 'err:' + String(e.message).slice(0, 80); stats[k] = (stats[k] || 0) + 1; return 0; });
