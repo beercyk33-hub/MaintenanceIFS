@@ -84,6 +84,13 @@
       } catch (e) {}
     },
 
+    // ผู้ดูแลระบบ: ทดสอบการแจ้งเตือน (mode = preview | self | send)
+    async test(p) {
+      const me = window.__currentUser || {};
+      const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...p, test: true, actor: me.username || '' }) });
+      return await r.json();
+    },
+
     // Events from Notify (own changes). Sent once the sheet has them.
     // (The Apps Script now sends the push itself right after the sheet is written, so this does nothing.)
     queue(events) {
