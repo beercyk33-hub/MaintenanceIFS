@@ -644,6 +644,10 @@ function acceptanceProgress(r) {
   const a = (r && r.acceptance) || {};
   return { accepted: ACCEPT_ROLES.filter(x => a[x.key] && a[x.key].status === 'accepted').length, total: ACCEPT_ROLES.length };
 }
+// บัญชี QA / Safety จริงบางบัญชีตั้งบทบาทเป็น Admin แต่อยู่แผนก QA/QC หรือ Safety → นับเป็น QA / Safety ด้วย
+const isQaUser = (u) => !!u && (u.role === 'QA' || (u.role === 'Admin' && /qa|qc|คุณภาพ|quality/i.test(String(u.department || ''))));
+const isSafetyUser = (u) => !!u && (u.role === 'Safety' || (u.role === 'Admin' && /safety|she|ความปลอดภัย/i.test(String(u.department || ''))));
+const isAcceptUser = (u) => !!u && (u.role === 'Reporter' || isQaUser(u) || isSafetyUser(u));
 // ช่องตรวจรับที่ user คนนี้ทำได้ — เฉพาะผู้ที่ล็อกอินและเกี่ยวข้องเท่านั้น (ผู้แจ้งซ่อมของพื้นที่นั้น / QA / Safety)
 function acceptSlots(user, r) {
   if (!user || !r || r.status !== 'รอตรวจรับงาน') return [];
@@ -651,8 +655,8 @@ function acceptSlots(user, r) {
   const pend = ACCEPT_ROLES.filter(x => !(a[x.key] && a[x.key].status === 'accepted'));
   const sn = (t) => String(t || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ)\s*/, '').split(/\s+/)[0];
   return pend.filter(x =>
-    (x.key === 'qa' && user.role === 'QA') ||
-    (x.key === 'safety' && user.role === 'Safety') ||
+    (x.key === 'qa' && isQaUser(user)) ||
+    (x.key === 'safety' && isSafetyUser(user)) ||
     (x.key === 'reporter' && user.role === 'Reporter' &&
       ((window.__reporterAreas && window.__reporterAreas.includes(r.area)) || (r.reporter && sn(r.reporter) === sn(user.name)))));
 }
@@ -727,7 +731,7 @@ function PageQaApprove({ db, setDb, currentUser }) {
 // Export to window globals
 Object.assign(window, {
   PageQaApprove,
-  ACCEPT_ROLES, emptyAcceptance, acceptanceProgress, acceptSlots, startAcceptance, applyAcceptance,
+  ACCEPT_ROLES, emptyAcceptance, acceptanceProgress, acceptSlots, isAcceptUser, isQaUser, isSafetyUser, startAcceptance, applyAcceptance,
   GOLDEN_RULES, APPROVAL_ROLES, RISK_LEVELS, blockingRole, nextApprovalRole,
   emptyApprovals, isLegacy, isFullyApproved, isRejected, approvalProgress, awaitingApproval,
   ApprovalDots, ApprovalTimeline, ApprovalDialog, applyApproval,
