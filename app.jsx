@@ -417,6 +417,8 @@ function App() {
   window.__deptOf = (un) => { const uu = (db.users || []).find(x => x && x.username === un); return (uu && uu.department) || ''; };
   // ชื่อ COO (ผู้จัดการทั่วไป) ที่อนุมัติใช้งานแล้ว — ใช้ใส่ช่อง 'อนุมัติซ่อม' ในใบแจ้งซ่อม PDF
   window.__cooName = () => { const us = (db.users || []).filter(x => x && x.role === 'COO'); const uu = us.find(x => !x.status || x.status === 'approved') || us[0]; return (uu && uu.name) || ''; };
+  // หาผู้ใช้จากชื่อ (ลายเซ็นเก็บตาม username แต่ใบงานเก็บเป็นชื่อ) — ใช้จับคู่ลายเซ็นใน PDF
+  window.__userByName = (nm) => { const k = String(nm || '').replace(/\s+/g, ''); if (!k) return null; return (db.users || []).find(x => x && String(x.name || '').replace(/\s+/g, '') === k) || null; };
   window.__engAdmin = !!currentUser && currentUser.role === 'Admin' && (() => { let d = currentUser.department; if (!d) { const uu = (db.users || []).find(x => x && x.username === currentUser.username); d = uu && uu.department; } return !d || /eng|วิศวกรรม|ซ่อมบำรุง/i.test(String(d)); })();
   const viewDb = scopeDb(db, repAreas);
   const props = { db: viewDb, setDb: setDbAndSave, nav: setRoute, conn, currentUser, requestLogin };
