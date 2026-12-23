@@ -114,7 +114,10 @@ function AdminAreaOwners({ db }) {
   const hasSig = (u) => !!(window.Sigs && (window.Sigs.byUser(u.username) || window.Sigs.byUser(String(u.username).toLowerCase())));
   // เลือกได้เฉพาะผู้ใช้งานที่ได้รับอนุมัติและมีลายเซ็นในระบบ
   const cands = (db.users || []).filter(u => u && u.username && (!u.status || u.status === 'approved') && hasSig(u));
-  const mgrFirst = cands.slice().sort((a, b) => (b.role === 'DeptManager') - (a.role === 'DeptManager'));
+  // เลือกได้ทุกคนที่ได้รับอนุมัติ (ผู้จัดการขึ้นก่อน) — คนที่ไม่มีลายเซ็นจะมีหมายเหตุกำกับ
+  const everyone = (db.users || []).filter(u => u && u.username && (!u.status || u.status === 'approved'));
+  const mgrFirst = everyone.slice().sort((a, b) => (b.role === 'DeptManager') - (a.role === 'DeptManager'));
+  const optLabel = (u) => u.name + (u.department ? ' (' + u.department + ')' : '') + (hasSig(u) ? '' : ' — ไม่มีลายเซ็น');
   const areas = (() => {
     const l = [...(typeof AREAS !== 'undefined' ? AREAS : [])];
     for (const m of (db.machines || [])) if (m.area && !l.includes(m.area)) l.push(m.area);
@@ -123,20 +126,19 @@ function AdminAreaOwners({ db }) {
   const autoOf = (a) => (db.users || []).find(u => u && u.role === 'DeptManager' && (!u.status || u.status === 'approved') && ((window.deptAreas && window.deptAreas(u.department)) || []).some(x => String(x).toLowerCase() === String(a).toLowerCase()));
   const done = (ok, msg) => toast(ok ? 'success' : 'error', ok ? msg : 'บันทึกไปที่ Google Sheet ไม่สำเร็จ ลองใหม่อีกครั้ง');
   const changeMgr = async (area, username) => {
-    const u = cands.find(x => x.username === username) || null;
+    const u = everyone.find(x => x.username === username) || null;
     setBusy(area); const ok = await window.AreaOwners.set(area, u); setBusy('');
     done(ok, 'บันทึกผู้จัดการแผนกของ ' + area + ' เรียบร้อย');
   };
-  const toggleWriter = async (area, username, curList) => {
-    const next = curList.includes(username) ? curList.filter(x => x !== username) : [...curList, username];
-    setBusy(area); const ok = await window.AreaOwners.set(area, undefined, next.join(',')); setBusy('');
+  const changeWriter = async (area, username) => {
+    setBusy(area); const ok = await window.AreaOwners.set(area, undefined, username || ''); setBusy('');
     done(ok, 'บันทึกผู้เขียนใบแจ้งซ่อมของ ' + area + ' เรียบร้อย');
   };
   return (
     <div>
       <div style={{ color: 'var(--ink-dim)', fontSize: '0.9rem', lineHeight: 1.7, marginBottom: 12 }}>
-        กำหนดของแต่ละพื้นที่/แผนก: <b>ผู้จัดการแผนก (เจ้าของพื้นที่)</b> ที่จะขึ้นลายเซ็นในใบแจ้งซ่อม และ <b>ผู้เขียนใบแจ้งซ่อม</b> ที่เลือกเป็นผู้แจ้งได้
-        (เลือกได้เฉพาะผู้ใช้งานที่มีลายเซ็นในระบบ — {cands.length} คน) ถ้าไม่กำหนดผู้เขียน หน้าแจ้งซ่อมจะพิมพ์ชื่อเองได้ตามเดิม
+        กำหนดของแต่ละพื้นที่/แผนก: <b>ผู้จัดการแผนก (เจ้าของพื้นที่)</b> ที่จะขึ้นลายเซ็นในใบแจ้งซ่อม และ <b>ผู้เขียนใบแจ้งซ่อม</b> ที่ขึ้นเป็นผู้แจ้ง
+        (เลือกจากรายชื่อผู้ใช้งานได้ทุกคน ลายเซ็นจะขึ้นใน PDF เฉพาะคนที่มีลายเซ็นในระบบ) ถ้าไม่กำหนดผู้เขียน หน้าแจ้งซ่อมจะให้เลือก/พิมพ์ชื่อเองตามเดิม
       </div>
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
         {areas.map(a => {
@@ -149,22 +151,14 @@ function AdminAreaOwners({ db }) {
               <Field label="ผู้จัดการแผนก (เจ้าของพื้นที่)">
                 <select className="select" disabled={busy === a} value={cur.username || ''} onChange={e => changeMgr(a, e.target.value)}>
                   <option value="">{auto ? 'อัตโนมัติ: ' + auto.name : 'อัตโนมัติ (ยังไม่มีผู้จัดการแผนกนี้)'}</option>
-                  {mgrFirst.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
+                  {mgrFirst.map(u => <option key={u.username} value={u.username}>{optLabel(u)}</option>)}
                 </select>
               </Field>
-              <Field label={'ผู้เขียนใบแจ้งซ่อม (' + wl.length + ' คน)'}>
-                <div className="flex gap-2 flex-wrap">
-                  {cands.map(u => {
-                    const on = wl.some(x => x.toLowerCase() === u.username.toLowerCase());
-                    return (
-                      <button type="button" key={u.username} disabled={busy === a}
-                              className={'btn btn-sm ' + (on ? 'btn-primary' : 'btn-ghost')}
-                              onClick={() => toggleWriter(a, u.username, wl)}>
-                        {u.name}
-                      </button>
-                    );
-                  })}
-                </div>
+              <Field label="ผู้เขียนใบแจ้งซ่อม">
+                <select className="select" disabled={busy === a} value={wl[0] || ''} onChange={e => changeWriter(a, e.target.value)}>
+                  <option value="">— ไม่กำหนด (ผู้แจ้งเลือกจากรายชื่อที่มีลายเซ็น/พิมพ์เอง) —</option>
+                  {mgrFirst.map(u => <option key={u.username} value={u.username}>{optLabel(u)}</option>)}
+                </select>
               </Field>
             </div>
           );
