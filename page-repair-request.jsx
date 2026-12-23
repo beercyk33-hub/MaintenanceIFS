@@ -44,12 +44,23 @@ function PageRepairRequest({ db, setDb, nav }) {
   const autoOwner = window.__areaManager ? window.__areaManager(form.area) : null;
   // ผู้เขียนใบแจ้งซ่อมของพื้นที่นี้ (Admin กำหนด) — ถ้ากำหนดไว้ให้เลือกชื่อผู้แจ้งจากรายชื่อ
   const [, aoTick] = React.useState(0);
-  React.useEffect(() => (window.AreaOwners ? window.AreaOwners.subscribe(() => aoTick(x => x + 1)) : undefined), []);
+  React.useEffect(() => {
+    if (window.Sigs) window.Sigs.load().then(() => aoTick(x => x + 1)).catch(() => {});
+    return window.AreaOwners ? window.AreaOwners.subscribe(() => aoTick(x => x + 1)) : undefined;
+  }, []);
+  const [typeOwn, setTypeOwn] = React.useState(false);
+  const hasSig = (u) => !!(window.Sigs && (window.Sigs.byUser(u.username) || window.Sigs.byUser(String(u.username).toLowerCase())));
   const aoRec = window.AreaOwners ? window.AreaOwners.get(form.area) : null;
   const writerNames = aoRec && aoRec.writers
     ? String(aoRec.writers).split(',').map(x => x.trim()).filter(Boolean).map(un => { const u = (db.users || []).find(y => y && String(y.username).toLowerCase() === un.toLowerCase()); return u ? u.name : null; }).filter(Boolean)
     : [];
-  const allUsers = (db.users || []).filter(u => u && u.username && (!u.status || u.status === 'approved'));
+  // รายชื่อที่เลือกได้ = ผู้ใช้งานที่มีลายเซ็นในระบบเท่านั้น
+  const allUsers = (db.users || []).filter(u => u && u.username && (!u.status || u.status === 'approved') && hasSig(u));
+  const writerList = writerNames.length ? writerNames : allUsers.map(u => u.name);
+  React.useEffect(() => {
+    const me = window.__currentUser && window.__currentUser.name;
+    if (me && !form.reporter && writerList.includes(me)) setForm(f => (f.reporter ? f : { ...f, reporter: me }));
+  }, [writerList.join('|')]);
   const otherUsers = allUsers.filter(u => !ownerOptions.includes(u));
   const ownerChosen = form.areaOwnerUser ? allUsers.find(u => u.username === form.areaOwnerUser) : null;
 
@@ -215,11 +226,11 @@ function PageRepairRequest({ db, setDb, nav }) {
             </select>
           </Field>
 
-          <Field label="เจ้าของพื้นที่ (ผจก.แผนก/ผจก.)">
+          <Field label="ผู้จัดการแผนก (เจ้าของพื้นที่)">
             <select className="select" value={form.areaOwnerUser || ''} onChange={e => set('areaOwnerUser', e.target.value)}>
               <option value="">{autoOwner ? 'ตามพื้นที่ (อัตโนมัติ: ' + autoOwner.name + ')' : '— เลือกผู้จัดการแผนก —'}</option>
               <optgroup label="ผู้จัดการแผนก">
-                {ownerOptions.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
+                {ownerOptions.filter(hasSig).map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
               </optgroup>
               {otherUsers.length > 0 && (
                 <optgroup label="ผู้ใช้งานอื่น">
@@ -266,12 +277,17 @@ function PageRepairRequest({ db, setDb, nav }) {
             </Field>
           )}
 
-          <Field label="ผู้แจ้งซ่อม" required>
-            {writerNames.length ? (
-              <select className="select" value={form.reporter} onChange={e => set('reporter', e.target.value)} required>
-                <option value="">— เลือกผู้แจ้งซ่อม —</option>
-                {writerNames.map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
+          <Field label="ผู้เขียนใบแจ้งซ่อม" required>
+            {writerList.length ? (
+              <>
+                <select className="select" value={typeOwn ? '__other' : form.reporter} required
+                        onChange={e => { if (e.target.value === '__other') { setTypeOwn(true); set('reporter', ''); } else { setTypeOwn(false); set('reporter', e.target.value); } }}>
+                  <option value="">— เลือกผู้เขียนใบแจ้งซ่อม —</option>
+                  {writerList.map(n => <option key={n} value={n}>{n}</option>)}
+                  {!writerNames.length && <option value="__other">อื่นๆ (พิมพ์ชื่อเอง)</option>}
+                </select>
+                {typeOwn && <input className="input" style={{ marginTop: 6 }} value={form.reporter} onChange={e => set('reporter', e.target.value)} placeholder="ชื่อ-สกุล" required />}
+              </>
             ) : (
               <input className="input" value={form.reporter} onChange={e => set('reporter', e.target.value)} placeholder="ชื่อ-สกุล" required />
             )}
