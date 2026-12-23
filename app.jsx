@@ -423,7 +423,7 @@ function App() {
   // หาผู้ใช้จากชื่อ (ลายเซ็นเก็บตาม username แต่ใบงานเก็บเป็นชื่อ) — ใช้จับคู่ลายเซ็นใน PDF
   window.__userByName = (nm) => { const k = String(nm || '').replace(/\s+/g, ''); if (!k) return null; return (db.users || []).find(x => x && String(x.name || '').replace(/\s+/g, '') === k) || null; };
   // ผู้จัดการแผนกที่ดูแลพื้นที่ (เจ้าของพื้นที่) — ใช้ใส่ช่อง 'เจ้าของพื้นที่' ในใบแจ้งซ่อม PDF
-  window.__areaManager = (area) => { const ar = String(area || '').toLowerCase(); if (!ar) return null; return (db.users || []).find(x => x && x.role === 'DeptManager' && (!x.status || x.status === 'approved') && (deptAreas(x.department) || []).some(a => String(a).toLowerCase() === ar)) || null; };
+  window.__areaManager = (area) => { const ar = String(area || '').toLowerCase(); if (!ar) return null; const ao = window.AreaOwners && window.AreaOwners.get(ar); if (ao && ao.username) { const au = (db.users || []).find(x => x && String(x.username).toLowerCase() === ao.username.toLowerCase()); return au || { username: ao.username, name: ao.name }; } return (db.users || []).find(x => x && x.role === 'DeptManager' && (!x.status || x.status === 'approved') && (deptAreas(x.department) || []).some(a => String(a).toLowerCase() === ar)) || null; };
   window.__engAdmin = !!currentUser && currentUser.role === 'Admin' && (() => { let d = currentUser.department; if (!d) { const uu = (db.users || []).find(x => x && x.username === currentUser.username); d = uu && uu.department; } return !d || /eng|วิศวกรรม|ซ่อมบำรุง/i.test(String(d)); })();
   const viewDb = scopeDb(db, repAreas);
   const props = { db: viewDb, setDb: setDbAndSave, nav: setRoute, conn, currentUser, requestLogin };
