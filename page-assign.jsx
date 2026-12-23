@@ -337,8 +337,14 @@ function PageTechStatus({ db, setDb, nav, currentUser }) {
   const areasOf = (t) => (Array.isArray(t.areas) ? t.areas : String(t.areas || '').split(',').map(x => x.trim()).filter(Boolean)).join(', ');
 
   // โอนงานให้ช่างคนอื่น: เปลี่ยนผู้รับผิดชอบ → งานไปอยู่กับช่างที่รับต่อ และระบบแจ้งเตือน "โอนงานให้" (ช่างที่รับต่อ + ช่างเดิม + แอดมิน)
+  // สิทธิ์โอนงาน: ช่างโอนได้เฉพาะงานที่ตัวเองรับผิดชอบ (ตามบัญชีที่ล็อกอิน) — Admin โอนได้ทุกงาน
+  const myTech = currentUser ? techs.find(t => t.username && String(t.username).toLowerCase() === String(currentUser.username || '').toLowerCase()) : null;
+  const myName = (myTech && myTech.name) || (currentUser && currentUser.name) || '';
+  const canTransfer = (r) => !!currentUser && (currentUser.role === 'Admin' || (!!myName && !!r.assignee && tsSame(r.assignee, myName)));
   const transfer = async (jobs) => {
     if (!jobs || !jobs.length) return;
+    jobs = jobs.filter(canTransfer);
+    if (!jobs.length) { toast('warning', 'โอนได้เฉพาะงานที่คุณรับผิดชอบ'); return; }
     const curName = jobs[0].assignee || '';
     const cands = techs.filter(t => !(curName && tsSame(curName, t.name)));
     if (!cands.length) { toast('warning', 'ไม่มีช่างคนอื่นให้โอนงาน'); return; }
@@ -376,7 +382,7 @@ function PageTechStatus({ db, setDb, nav, currentUser }) {
       </div>
       <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>แจ้ง {fmtDate(r.date)}{r.eta ? ' · คาดเสร็จ ' + fmtDate(r.eta) : ''}</div>
       <StatusTag value={tsNorm(r.status)} />
-      {setDb && <button className="btn btn-sm btn-ghost" onClick={() => transfer([r])}>โอนงาน</button>}
+      {setDb && canTransfer(r) && <button className="btn btn-sm btn-ghost" onClick={() => transfer([r])}>โอนงาน</button>}
     </div>
   );
 
@@ -405,7 +411,7 @@ function PageTechStatus({ db, setDb, nav, currentUser }) {
               </div>
               <div className="flex items-center gap-2">
                 <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>ค้าง {jobs.length} ใบ</div>
-                {setDb && jobs.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => transfer(jobs)}>โอนงานทั้งหมด</button>}
+                {setDb && jobs.some(canTransfer) && <button className="btn btn-sm btn-ghost" onClick={() => transfer(jobs)}>โอนงานทั้งหมด</button>}
               </div>
             </div>
             <div className="flex gap-2 flex-wrap" style={{ margin: '8px 0' }}>
