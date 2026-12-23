@@ -26,7 +26,9 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   // Status definitions with colour theme + icon.
   const STATUSES = [
     { key: 'รอประเมิน',       icon: 'user',     accent: '#8ad6ff', tint: 'rgba(138,214,255,0.14)', border: 'rgba(138,214,255,0.34)', desc: 'มอบหมายช่างแล้ว รอช่างตรวจเช็คและประเมินแนวทางซ่อม' },
-    { key: 'รออนุมัติ',       icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'ช่างประเมินแล้ว รอ QA/Safety ประเมินความเสี่ยง' },
+    { key: 'รออนุมัติ',       icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'ช่างประเมินแล้ว รอ QA/Safety ประเมินความเสี่ยง', hidden: true },
+    { key: 'รอ QA ประเมิน',     icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'ช่างประเมินแล้ว รอ QA ประเมินความเสี่ยง (ใบที่ QA ยังไม่ประเมิน)', virtual: true, role: 'qaRisk' },
+    { key: 'รอ Safety ประเมิน', icon: 'bell',     accent: '#c28bff', tint: 'rgba(194,139,255,0.14)', border: 'rgba(194,139,255,0.34)', desc: 'ช่างประเมินแล้ว รอ Safety ประเมินความเสี่ยง (ใบที่ Safety ยังไม่ประเมิน)', virtual: true, role: 'safety' },
     { key: 'รออนุมัติซ่อม',   icon: 'check',    accent: '#1f9d6b', tint: 'rgba(31,157,107,0.14)',  border: 'rgba(31,157,107,0.36)',  desc: 'QA/Safety ประเมินความเสี่ยงครบแล้ว รออนุมัติซ่อม', virtual: true },
     { key: 'ถูกปฏิเสธ',       icon: 'close',    accent: '#ff5a7a', tint: 'rgba(255,90,122,0.14)',  border: 'rgba(255,90,122,0.34)',  desc: 'ปฏิเสธจากผู้อนุมัติคนใดคนหนึ่ง' },
     { key: 'รอรับงาน',        icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'QA/Safety อนุมัติแล้ว รอช่างเข้าซ่อม' },
@@ -45,6 +47,13 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     if (k === 'รออนุมัติ' && window.nextApprovalRole) { const n = window.nextApprovalRole(r); if (n && n.key === 'qaApprove') return 'รออนุมัติซ่อม'; }
     return k;
   };
+  // ใบที่อยู่ขั้นประเมินความเสี่ยงและ QA / Safety ยังไม่ประเมิน (ใบเดียวอาจรอทั้งสองฝ่าย จึงนับในทั้ง 2 การ์ด)
+  const riskPending = (r, role) => {
+    if (stOf(r) !== 'รออนุมัติ' || (window.isLegacy && window.isLegacy(r))) return false;
+    const a = (r.approvals && !r.approvals.legacy) ? r.approvals : {};
+    return ((a[role] && a[role].status) || 'pending') === 'pending';
+  };
+  const inBucket = (r, key) => (key === 'รอ QA ประเมิน' ? riskPending(r, 'qaRisk') : key === 'รอ Safety ประเมิน' ? riskPending(r, 'safety') : stOf(r) === key);
   // ตรวจรับงานแล้ว (ในส่วนของฉัน) → งานหายจากรายการรอตรวจรับงานของคนนั้น
   const doneByMe = (r) => !!currentUser && r.status === 'รอตรวจรับงาน' && (window.isAcceptUser ? window.isAcceptUser(currentUser) : ['QA', 'Safety', 'Reporter'].includes(currentUser.role)) && !!window.acceptSlots && window.acceptSlots(currentUser, r).length === 0;
 
@@ -54,6 +63,8 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     for (const r of db.repairRequests) {
       if (doneByMe(r)) continue;
       c[stOf(r)]++;
+      if (riskPending(r, 'qaRisk')) c['รอ QA ประเมิน']++;
+      if (riskPending(r, 'safety')) c['รอ Safety ประเมิน']++;
     }
     return c;
   }, [db.repairRequests, currentUser]);
@@ -151,7 +162,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   if (selectedStatus) {
     const def = STATUSES.find(s => s.key === selectedStatus) || STATUSES[0];
     const list = (() => {
-      let l = db.repairRequests.filter(r => !doneByMe(r)).filter(r => stOf(r) === selectedStatus);
+      let l = db.repairRequests.filter(r => !doneByMe(r)).filter(r => inBucket(r, selectedStatus));
       if (q.trim()) {
         const k = q.trim().toLowerCase();
         l = l.filter(r =>
@@ -341,7 +352,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
 
       <div className="p-5">
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-          {STATUSES.map(s => {
+          {STATUSES.filter(s => !s.hidden).map(s => {
             const n = counts[s.key] || 0;
             const muted = n === 0;
             return (
