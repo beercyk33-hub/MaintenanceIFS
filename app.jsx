@@ -462,6 +462,13 @@ function App() {
                 sidebarCollapsed={effectiveCollapsed}
                 currentUser={currentUser}
                 onUserClick={() => currentUser ? logout() : requestLogin('')} />
+        {!currentUser ? (
+          <div className="glass rounded-3xl p-8 mt-4 fade-in" style={{ textAlign: 'center', maxWidth: 520, margin: '24px auto 0' }}>
+            <div style={{ fontWeight: 800, fontSize: '1.2rem' }}>กรุณาเข้าสู่ระบบ</div>
+            <div style={{ color: 'var(--ink-dim)', margin: '8px 0 16px', fontSize: '0.9rem' }}>ต้องเข้าสู่ระบบก่อนจึงจะดูข้อมูลได้</div>
+            <button className="btn btn-primary" onClick={() => requestLogin('')}>เข้าสู่ระบบ</button>
+          </div>
+        ) : (
         <div className="mt-2 sm:mt-3 md:mt-4 main-layout" style={{ '--sidebar-w': sidebarWidth }}>
           <div className="sidebar-cell" style={{ minWidth: 0, transition: 'width 0.25s ease' }}>
             <Sidebar route={route} onNav={setRoute} mobileOpen={false} onCloseMobile={() => {}} collapsed={effectiveCollapsed} currentUser={currentUser} />
@@ -470,9 +477,10 @@ function App() {
             <div className="fade-in">{page}</div>
           </main>
         </div>
+        )}
         <Footer />
       </div>
-      {loginOpen && window.LoginDialog && (
+      {(loginOpen || !currentUser) && window.LoginDialog && (
         <window.LoginDialog
           users={db.users || []}
           message={loginMessage}
