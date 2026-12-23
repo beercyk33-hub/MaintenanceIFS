@@ -321,7 +321,7 @@ const tsFirst = (x) => String(x || '').trim().replace(/^(นางสาว|น\
 const tsSame = (a, b) => !!tsFirst(a) && tsFirst(a) === tsFirst(b);
 const tsNorm = (st) => (st === 'รอมอบหมาย' ? 'รอประเมิน' : st);
 
-function PageTechStatus({ db, nav }) {
+function PageTechStatus({ db, setDb, nav, currentUser }) {
   const [filter, setFilter] = React.useState('');
   const open = (db.repairRequests || []).filter(r => r && TS_STATUSES.includes(tsNorm(r.status)));
   const techs = (db.technicians || []).filter(t => t && t.name);
@@ -336,6 +336,37 @@ function PageTechStatus({ db, nav }) {
   const shown = (jobs) => (filter ? jobs.filter(j => tsNorm(j.status) === filter) : jobs);
   const areasOf = (t) => (Array.isArray(t.areas) ? t.areas : String(t.areas || '').split(',').map(x => x.trim()).filter(Boolean)).join(', ');
 
+  // โอนงานให้ช่างคนอื่น: เปลี่ยนผู้รับผิดชอบ → งานไปอยู่กับช่างที่รับต่อ และระบบแจ้งเตือน "โอนงานให้" (ช่างที่รับต่อ + ช่างเดิม + แอดมิน)
+  const transfer = async (jobs) => {
+    if (!jobs || !jobs.length) return;
+    const curName = jobs[0].assignee || '';
+    const cands = techs.filter(t => !(curName && tsSame(curName, t.name)));
+    if (!cands.length) { toast('warning', 'ไม่มีช่างคนอื่นให้โอนงาน'); return; }
+    const openOf = (t) => open.filter(x => x.assignee && tsSame(x.assignee, t.name)).length;
+    const opts = Object.fromEntries(cands.map(t => [t.name, t.name + ' (ค้าง ' + openOf(t) + ' ใบ)']));
+    const res = await window.Swal.fire({
+      title: jobs.length === 1 ? 'โอนงาน ' + jobs[0].id : 'โอนงานทั้งหมด ' + jobs.length + ' ใบ',
+      text: curName ? 'จาก ' + curName + ' ไปยังช่างที่รับงานต่อ' : 'เลือกช่างที่จะรับงานนี้',
+      input: 'select', inputOptions: opts, inputPlaceholder: 'เลือกช่างที่รับงานต่อ',
+      showCancelButton: true, confirmButtonText: 'โอนงาน', cancelButtonText: 'ยกเลิก',
+      inputValidator: (val) => (val ? undefined : 'กรุณาเลือกช่างที่รับงานต่อ'),
+    });
+    if (!res.isConfirmed || !res.value) return;
+    const to = res.value;
+    const by = (currentUser && (currentUser.name || currentUser.username)) || '';
+    const now = new Date().toISOString();
+    const ids = new Set(jobs.map(j => String(j.id)));
+    setDb(prev => ({
+      ...prev,
+      repairRequests: (prev.repairRequests || []).map(x => {
+        if (!x || !ids.has(String(x.id))) return x;
+        const rec = { from: x.assignee || '', to, by, at: now };
+        return { ...x, assignee: to, assignedAt: now, transfer: rec, transferLog: [...(Array.isArray(x.transferLog) ? x.transferLog : []), rec] };
+      }),
+    }));
+    toast('success', 'โอนงาน ' + jobs.length + ' ใบ ให้ ' + to + ' แล้ว — ระบบแจ้งเตือนช่างที่รับงานต่อ');
+  };
+
   const JobRow = ({ r }) => (
     <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '8px 0', borderTop: '1px solid var(--line)' }}>
       <div className="font-semibold num" style={{ minWidth: 92 }}>{r.id}</div>
@@ -345,6 +376,7 @@ function PageTechStatus({ db, nav }) {
       </div>
       <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>แจ้ง {fmtDate(r.date)}{r.eta ? ' · คาดเสร็จ ' + fmtDate(r.eta) : ''}</div>
       <StatusTag value={tsNorm(r.status)} />
+      {setDb && <button className="btn btn-sm btn-ghost" onClick={() => transfer([r])}>โอนงาน</button>}
     </div>
   );
 
@@ -371,7 +403,10 @@ function PageTechStatus({ db, nav }) {
                 <div className="h3">{t.name}</div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--ink-dim)' }}>พื้นที่รับผิดชอบ: {areasOf(t) || '-'}</div>
               </div>
-              <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>ค้าง {jobs.length} ใบ</div>
+              <div className="flex items-center gap-2">
+                <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>ค้าง {jobs.length} ใบ</div>
+                {setDb && jobs.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => transfer(jobs)}>โอนงานทั้งหมด</button>}
+              </div>
             </div>
             <div className="flex gap-2 flex-wrap" style={{ margin: '8px 0' }}>
               {byStatus.length === 0 && <span style={{ fontSize: '0.82rem', color: 'var(--ink-faint)' }}>ไม่มีงานค้าง</span>}
