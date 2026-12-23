@@ -17,7 +17,7 @@ const DBContext = React.createContext(null);
 const useDB = () => React.useContext(DBContext);
 
 // ช่างซ่อมบำรุงเห็นเฉพาะเมนูเหล่านี้ (รายการเครื่องจักร/ติดตามงานซ่อม ดูได้อย่างเดียว)
-const TECH_MENU = ['mywork', 'dashboard', 'machines', 'repair-track', 'history', 'pm', 'verify', 'settings'];
+const TECH_MENU = ['mywork', 'dashboard', 'machines', 'repair-track', 'history', 'pm', 'verify', 'techstatus', 'settings'];
 // ผู้แจ้งซ่อม (Reporter) เห็นเฉพาะเมนูเหล่านี้ และเห็นข้อมูลเฉพาะพื้นที่ของแผนกตัวเอง
 const REPORTER_MENU = ['repair-new', 'dashboard', 'history', 'repair-track', 'machines', 'settings'];
 // แผนก -> พื้นที่ (area) ที่เห็นได้  (คืน null = ไม่รู้จักแผนก → ไม่จำกัด)
@@ -83,7 +83,7 @@ const NAV = [
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
   { key: 'qa-approve',   label: 'อนุมัติซ่อม',        icon: 'check',    roles: ['QA', 'Admin'] },
   { key: 'verify',       label: 'ทวนสอบงานซ่อม',      icon: 'check',    users: ['tech1'] },
-  { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true },
+  { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true, alsoUsers: ['tech1'] },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar', hideFor: ['pd_manager', 'wh_manager'] },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
   { key: 'reports',      label: 'รายงาน & สถิติ',     icon: 'chart'     },
@@ -173,7 +173,7 @@ const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false, c
     <aside className={'glass rounded-3xl p-3 sidebar-mobile ' + (mobileOpen ? 'open' : '')}
            style={{ width: collapsed ? '70px' : '240px', position: 'sticky', top: 16, alignSelf: 'flex-start', transition: 'width 0.25s ease', overflow: 'hidden' }}>
       <nav className="flex flex-col gap-1">
-        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.engOnly || window.__engAdmin) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && (!n.users || (currentUser && n.users.includes(String(currentUser.username || '').toLowerCase()))) && !(n.hideFor && currentUser && n.hideFor.includes(String(currentUser.username || '').toLowerCase())) && (!n.reviewer || (currentUser && window.isReviewer && window.isReviewer(currentUser))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
+        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin') || (n.alsoUsers && currentUser && n.alsoUsers.includes(String(currentUser.username || '').toLowerCase()))) && (!n.engOnly || window.__engAdmin || (n.alsoUsers && currentUser && n.alsoUsers.includes(String(currentUser.username || '').toLowerCase()))) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && (!n.users || (currentUser && n.users.includes(String(currentUser.username || '').toLowerCase()))) && !(n.hideFor && currentUser && n.hideFor.includes(String(currentUser.username || '').toLowerCase())) && (!n.reviewer || (currentUser && window.isReviewer && window.isReviewer(currentUser))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
           <div key={n.key}
                className={'nav-link ' + (route === n.key ? 'active' : '')}
                onClick={() => { onNav(n.key); onCloseMobile(); }}
@@ -489,7 +489,7 @@ function App() {
     case 'reports':      page = <window.PageReports {...props} />; break;
     case 'iot':          page = <window.PageIoT {...props} />; break;
     case 'assign':       page = <window.PageAssign {...props} />; break;
-    case 'techstatus':   page = window.__engAdmin ? <window.PageTechStatus {...props} /> : <window.PageDashboard {...props} />; break;
+    case 'techstatus':   page = (window.__engAdmin || String((currentUser && currentUser.username) || '').toLowerCase() === 'tech1') ? <window.PageTechStatus {...props} /> : <window.PageDashboard {...props} />; break;
     case 'signatures':   page = window.__engAdmin ? <window.PageSignatures {...props} /> : <window.PageDashboard {...props} />; break;
     case 'verify':       page = (window.PageVerify ? <window.PageVerify {...props} /> : <window.PageDashboard {...props} />); break;
     case 'qa-approve':   page = (window.PageQaApprove ? <window.PageQaApprove {...props} /> : <window.PageDashboard {...props} />); break;
