@@ -73,15 +73,22 @@ window.AreaOwners = (() => {
       const r = await window.Api.list('AreaOwners');
       if (r && r.ok && Array.isArray(r.data)) {
         const m = {};
-        r.data.forEach(x => { if (x && x.area) m[norm(x.area)] = { area: String(x.area), username: String(x.username || ''), name: String(x.name || '') }; });
+        r.data.forEach(x => { if (x && x.area) m[norm(x.area)] = { area: String(x.area), username: String(x.username || ''), name: String(x.name || ''), writers: String(x.writers || '') }; });
         map = m; persist(); return true;
       }
     } catch (e) {}
     return false;
   };
   const get = (a) => map[norm(a)] || null;
-  const set = async (area, user) => {
-    const row = { area, username: user ? user.username : '', name: user ? user.name : '', updatedAt: new Date().toISOString() };
+  const set = async (area, user, writers) => {
+    const prev = get(area) || {};
+    const row = {
+      area,
+      username: user === undefined ? (prev.username || '') : (user ? user.username : ''),
+      name: user === undefined ? (prev.name || '') : (user ? user.name : ''),
+      writers: writers === undefined ? (prev.writers || '') : writers,
+      updatedAt: new Date().toISOString(),
+    };
     try {
       const r = await window.Api.update('AreaOwners', area, 'area', row);
       let ok = !!(r && r.ok);
@@ -98,38 +105,68 @@ window.AreaOwners = (() => {
 function AdminAreaOwners({ db }) {
   const [, tick] = React.useState(0);
   const [busy, setBusy] = React.useState('');
-  React.useEffect(() => { const un = window.AreaOwners.subscribe(() => tick(x => x + 1)); window.AreaOwners.load(); return un; }, []);
-  const mgrs = (db.users || []).filter(u => u && u.role === 'DeptManager' && (!u.status || u.status === 'approved'));
+  React.useEffect(() => {
+    const un = window.AreaOwners.subscribe(() => tick(x => x + 1));
+    window.AreaOwners.load();
+    if (window.Sigs) window.Sigs.load(true).then(() => tick(x => x + 1));
+    return un;
+  }, []);
+  const hasSig = (u) => !!(window.Sigs && (window.Sigs.byUser(u.username) || window.Sigs.byUser(String(u.username).toLowerCase())));
+  // เลือกได้เฉพาะผู้ใช้งานที่ได้รับอนุมัติและมีลายเซ็นในระบบ
+  const cands = (db.users || []).filter(u => u && u.username && (!u.status || u.status === 'approved') && hasSig(u));
+  const mgrFirst = cands.slice().sort((a, b) => (b.role === 'DeptManager') - (a.role === 'DeptManager'));
   const areas = (() => {
     const l = [...(typeof AREAS !== 'undefined' ? AREAS : [])];
     for (const m of (db.machines || [])) if (m.area && !l.includes(m.area)) l.push(m.area);
     return l;
   })();
-  const autoOf = (a) => mgrs.find(u => ((window.deptAreas && window.deptAreas(u.department)) || []).some(x => String(x).toLowerCase() === String(a).toLowerCase()));
-  const change = async (area, username) => {
-    const u = mgrs.find(x => x.username === username) || null;
-    setBusy(area);
-    const ok = await window.AreaOwners.set(area, u);
-    setBusy('');
-    toast(ok ? 'success' : 'error', ok ? ('บันทึกเจ้าของพื้นที่ ' + area + ' เรียบร้อย') : 'บันทึกไปที่ Google Sheet ไม่สำเร็จ ลองใหม่อีกครั้ง');
+  const autoOf = (a) => (db.users || []).find(u => u && u.role === 'DeptManager' && (!u.status || u.status === 'approved') && ((window.deptAreas && window.deptAreas(u.department)) || []).some(x => String(x).toLowerCase() === String(a).toLowerCase()));
+  const done = (ok, msg) => toast(ok ? 'success' : 'error', ok ? msg : 'บันทึกไปที่ Google Sheet ไม่สำเร็จ ลองใหม่อีกครั้ง');
+  const changeMgr = async (area, username) => {
+    const u = cands.find(x => x.username === username) || null;
+    setBusy(area); const ok = await window.AreaOwners.set(area, u); setBusy('');
+    done(ok, 'บันทึกผู้จัดการแผนกของ ' + area + ' เรียบร้อย');
+  };
+  const toggleWriter = async (area, username, curList) => {
+    const next = curList.includes(username) ? curList.filter(x => x !== username) : [...curList, username];
+    setBusy(area); const ok = await window.AreaOwners.set(area, undefined, next.join(',')); setBusy('');
+    done(ok, 'บันทึกผู้เขียนใบแจ้งซ่อมของ ' + area + ' เรียบร้อย');
   };
   return (
     <div>
       <div style={{ color: 'var(--ink-dim)', fontSize: '0.9rem', lineHeight: 1.7, marginBottom: 12 }}>
-        กำหนดว่าแต่ละพื้นที่/ไลน์ผลิต ใครเป็น <b>เจ้าของพื้นที่ (ผจก.แผนก/ผจก.)</b> — ชื่อและลายเซ็นจะขึ้นในช่องเจ้าของพื้นที่ของใบแจ้งซ่อม (PDF) ตั้งแต่บันทึกใบแจ้งซ่อม
-        หากเลือก "อัตโนมัติ" ระบบจะใช้ผู้จัดการของแผนกที่ดูแลพื้นที่นั้น
+        กำหนดของแต่ละพื้นที่/แผนก: <b>ผู้จัดการแผนก (เจ้าของพื้นที่)</b> ที่จะขึ้นลายเซ็นในใบแจ้งซ่อม และ <b>ผู้เขียนใบแจ้งซ่อม</b> ที่เลือกเป็นผู้แจ้งได้
+        (เลือกได้เฉพาะผู้ใช้งานที่มีลายเซ็นในระบบ — {cands.length} คน) ถ้าไม่กำหนดผู้เขียน หน้าแจ้งซ่อมจะพิมพ์ชื่อเองได้ตามเดิม
       </div>
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
         {areas.map(a => {
-          const cur = window.AreaOwners.get(a);
+          const cur = window.AreaOwners.get(a) || {};
           const auto = autoOf(a);
+          const wl = String(cur.writers || '').split(',').map(x => x.trim()).filter(Boolean);
           return (
-            <Field key={a} label={'พื้นที่ ' + a}>
-              <select className="select" disabled={busy === a} value={cur && cur.username ? cur.username : ''} onChange={e => change(a, e.target.value)}>
-                <option value="">{auto ? 'อัตโนมัติ: ' + auto.name : 'อัตโนมัติ (ยังไม่มีผู้จัดการแผนกนี้)'}</option>
-                {mgrs.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
-              </select>
-            </Field>
+            <div key={a} style={{ border: '1px solid var(--line, rgba(255,255,255,0.15))', borderRadius: 12, padding: 12 }}>
+              <div className="h2" style={{ marginBottom: 8 }}>พื้นที่ {a}</div>
+              <Field label="ผู้จัดการแผนก (เจ้าของพื้นที่)">
+                <select className="select" disabled={busy === a} value={cur.username || ''} onChange={e => changeMgr(a, e.target.value)}>
+                  <option value="">{auto ? 'อัตโนมัติ: ' + auto.name : 'อัตโนมัติ (ยังไม่มีผู้จัดการแผนกนี้)'}</option>
+                  {mgrFirst.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
+                </select>
+              </Field>
+              <Field label={'ผู้เขียนใบแจ้งซ่อม (' + wl.length + ' คน)'}>
+                <div className="flex gap-2 flex-wrap">
+                  {cands.map(u => {
+                    const on = wl.some(x => x.toLowerCase() === u.username.toLowerCase());
+                    return (
+                      <button type="button" key={u.username} disabled={busy === a}
+                              className={'btn btn-sm ' + (on ? 'btn-primary' : 'btn-ghost')}
+                              onClick={() => toggleWriter(a, u.username, wl)}>
+                        {u.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Field>
+            </div>
           );
         })}
       </div>
