@@ -421,7 +421,20 @@ function App() {
   // ชื่อ COO (ผู้จัดการทั่วไป) ที่อนุมัติใช้งานแล้ว — ใช้ใส่ช่อง 'อนุมัติซ่อม' ในใบแจ้งซ่อม PDF
   window.__cooName = () => { const us = (db.users || []).filter(x => x && x.role === 'COO'); const uu = us.find(x => !x.status || x.status === 'approved') || us[0]; return (uu && uu.name) || ''; };
   // หาผู้ใช้จากชื่อ (ลายเซ็นเก็บตาม username แต่ใบงานเก็บเป็นชื่อ) — ใช้จับคู่ลายเซ็นใน PDF
-  window.__userByName = (nm) => { const k = String(nm || '').replace(/\s+/g, ''); if (!k) return null; return (db.users || []).find(x => x && String(x.name || '').replace(/\s+/g, '') === k) || null; };
+  window.__userByName = (nm) => {
+    const k = String(nm || '').replace(/\s+/g, ''); if (!k) return null;
+    const us = (db.users || []).filter(x => x && x.name);
+    const exact = us.find(x => String(x.name).replace(/\s+/g, '') === k);
+    if (exact) return exact;
+    // ใบเก่าเก็บชื่อแค่ชื่อแรก (เช่น "ณัฐวัตร") → จับคู่ด้วยชื่อแรก ถ้าตรงคนเดียว (หรือมีลายเซ็นคนเดียว)
+    const strip = (t) => String(t || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ)\s*/, '').trim();
+    const fw = (t) => strip(t).split(/\s+/)[0];
+    const f = fw(nm); if (!f) return null;
+    const m = us.filter(x => fw(x.name) === f);
+    if (m.length === 1) return m[0];
+    const sg = m.filter(x => window.Sigs && (window.Sigs.byUser(x.username) || window.Sigs.byUser(String(x.username).toLowerCase())));
+    return sg.length === 1 ? sg[0] : null;
+  };
   // ผู้จัดการแผนกที่ดูแลพื้นที่ (เจ้าของพื้นที่) — ใช้ใส่ช่อง 'เจ้าของพื้นที่' ในใบแจ้งซ่อม PDF
   window.__areaManager = (area) => { const ar = String(area || '').toLowerCase(); if (!ar) return null; const ao = window.AreaOwners && window.AreaOwners.get(ar); if (ao && ao.username) { const au = (db.users || []).find(x => x && String(x.username).toLowerCase() === ao.username.toLowerCase()); return au || { username: ao.username, name: ao.name }; } return (db.users || []).find(x => x && x.role === 'DeptManager' && (!x.status || x.status === 'approved') && (deptAreas(x.department) || []).some(a => String(a).toLowerCase() === ar)) || null; };
   window.__engAdmin = !!currentUser && currentUser.role === 'Admin' && (() => { let d = currentUser.department; if (!d) { const uu = (db.users || []).find(x => x && x.username === currentUser.username); d = uu && uu.department; } return !d || /eng|วิศวกรรม|ซ่อมบำรุง/i.test(String(d)); })();
