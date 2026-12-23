@@ -437,6 +437,27 @@ function App() {
   };
   // ผู้จัดการแผนกที่ดูแลพื้นที่ (เจ้าของพื้นที่) — ใช้ใส่ช่อง 'เจ้าของพื้นที่' ในใบแจ้งซ่อม PDF
   window.__areaManager = (area) => { const ar = String(area || '').toLowerCase(); if (!ar) return null; const ao = window.AreaOwners && window.AreaOwners.get(ar); if (ao && ao.username) { const au = (db.users || []).find(x => x && String(x.username).toLowerCase() === ao.username.toLowerCase()); return au || { username: ao.username, name: ao.name }; } return (db.users || []).find(x => x && x.role === 'DeptManager' && (!x.status || x.status === 'approved') && (deptAreas(x.department) || []).some(a => String(a).toLowerCase() === ar)) || null; };
+  // หัวหน้าแผนกของแผนกหนึ่ง (ผู้จัดการแผนก; แผนก Safety/QA ที่ไม่มีผู้จัดการให้ใช้ผู้ใช้บทบาท Safety/QA)
+  window.__deptHead = (dept) => {
+    const da = deptAreas(dept); if (!da) return null;
+    const us = (db.users || []).filter(x => x && (!x.status || x.status === 'approved'));
+    const same = (u) => (deptAreas(u.department) || []).some(a => da.some(b => String(a).toLowerCase() === String(b).toLowerCase()));
+    let h = us.find(u => u.role === 'DeptManager' && same(u));
+    if (h) return h;
+    const d = String(dept).toLowerCase();
+    if (/safety|saf|she|ความปลอดภัย/.test(d)) h = us.find(u => u.role === 'Safety');
+    else if (/qa|qc|คุณภาพ|quality/.test(d)) h = us.find(u => u.role === 'QA');
+    return h || null;
+  };
+  // เจ้าของพื้นที่อัตโนมัติ: ถ้าผู้เขียนเขียนให้พื้นที่ของแผนกอื่น (เช่น Safety เขียนให้ WH) → หัวหน้าแผนกของผู้เขียนเซ็น, ถ้าเขียนให้พื้นที่ตัวเอง → ผู้จัดการพื้นที่นั้น
+  window.__ownerFor = (area, reporterName, deptText) => {
+    const w = reporterName && window.__userByName ? window.__userByName(reporterName) : null;
+    const dept = (w && (w.department || (window.__deptOf && window.__deptOf(w.username)))) || deptText || '';
+    const wa = dept ? deptAreas(dept) : null;
+    const ar = String(area || '').toLowerCase();
+    if (wa && ar && !wa.some(a => String(a).toLowerCase() === ar)) { const h = window.__deptHead(dept); if (h) return h; }
+    return window.__areaManager(area);
+  };
   window.__engAdmin = !!currentUser && currentUser.role === 'Admin' && (() => { let d = currentUser.department; if (!d) { const uu = (db.users || []).find(x => x && x.username === currentUser.username); d = uu && uu.department; } return !d || /eng|วิศวกรรม|ซ่อมบำรุง/i.test(String(d)); })();
   const viewDb = scopeDb(db, repAreas);
   const props = { db: viewDb, setDb: setDbAndSave, nav: setRoute, conn, currentUser, requestLogin };
