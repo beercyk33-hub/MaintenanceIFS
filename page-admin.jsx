@@ -12,6 +12,7 @@ function PageAdmin({ db, setDb, nav }) {
     { key: 'general',     label: 'ข้อมูลทั่วไป',  icon: 'cog' },
     { key: 'machines',    label: 'เครื่องจักร',   icon: 'machine' },
     { key: 'technicians', label: 'ช่างซ่อมบำรุง', icon: 'user' },
+    { key: 'owners',      label: 'เจ้าของพื้นที่', icon: 'user' },
     { key: 'pm',          label: 'รายการ PM',     icon: 'calendar' },
     { key: 'users',       label: 'ผู้ใช้งาน',     icon: 'shield' },
     { key: 'sync',        label: 'การเชื่อมต่อ', icon: 'link' },
@@ -47,12 +48,91 @@ function PageAdmin({ db, setDb, nav }) {
           {tab === 'general'     && <AdminGeneral db={db} setDb={setDb} />}
           {tab === 'machines'    && <AdminMachines db={db} setDb={setDb} nav={nav} />}
           {tab === 'technicians' && <AdminTechnicians db={db} setDb={setDb} />}
+          {tab === 'owners'      && <AdminAreaOwners db={db} />}
           {tab === 'pm'          && <AdminPM db={db} setDb={setDb} />}
           {tab === 'users'       && <AdminUsers db={db} setDb={setDb} />}
           {tab === 'sync'        && <AdminSync db={db} setDb={setDb} />}
           {tab === 'notify'      && <AdminNotifyTest db={db} />}
         </div>
       </Card>
+    </div>
+  );
+}
+
+// ---- เจ้าของพื้นที่ (ผจก.แผนก/ผจก.) ที่ผู้ดูแลระบบกำหนด : ชีต AreaOwners (area, username, name, updatedAt) ----
+window.AreaOwners = (() => {
+  const KEY = 'mifs.areaOwners.v1';
+  let map = {};
+  try { map = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+  const subs = new Set();
+  const norm = (a) => String(a || '').trim().toLowerCase();
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) {} subs.forEach(f => { try { f(); } catch (e) {} }); };
+  const load = async () => {
+    try {
+      if (!window.Api) return false;
+      const r = await window.Api.list('AreaOwners');
+      if (r && r.ok && Array.isArray(r.data)) {
+        const m = {};
+        r.data.forEach(x => { if (x && x.area) m[norm(x.area)] = { area: String(x.area), username: String(x.username || ''), name: String(x.name || '') }; });
+        map = m; persist(); return true;
+      }
+    } catch (e) {}
+    return false;
+  };
+  const get = (a) => map[norm(a)] || null;
+  const set = async (area, user) => {
+    const row = { area, username: user ? user.username : '', name: user ? user.name : '', updatedAt: new Date().toISOString() };
+    try {
+      const r = await window.Api.update('AreaOwners', area, 'area', row);
+      let ok = !!(r && r.ok);
+      if (ok && r.data !== true) { const a = await window.Api.append('AreaOwners', row); ok = !!(a && a.ok); }
+      if (ok) { map[norm(area)] = row; persist(); }
+      return ok;
+    } catch (e) { return false; }
+  };
+  load();
+  setInterval(load, 60000);
+  return { load, get, set, subscribe: (f) => { subs.add(f); return () => subs.delete(f); } };
+})();
+
+function AdminAreaOwners({ db }) {
+  const [, tick] = React.useState(0);
+  const [busy, setBusy] = React.useState('');
+  React.useEffect(() => { const un = window.AreaOwners.subscribe(() => tick(x => x + 1)); window.AreaOwners.load(); return un; }, []);
+  const mgrs = (db.users || []).filter(u => u && u.role === 'DeptManager' && (!u.status || u.status === 'approved'));
+  const areas = (() => {
+    const l = [...(typeof AREAS !== 'undefined' ? AREAS : [])];
+    for (const m of (db.machines || [])) if (m.area && !l.includes(m.area)) l.push(m.area);
+    return l;
+  })();
+  const autoOf = (a) => mgrs.find(u => ((window.deptAreas && window.deptAreas(u.department)) || []).some(x => String(x).toLowerCase() === String(a).toLowerCase()));
+  const change = async (area, username) => {
+    const u = mgrs.find(x => x.username === username) || null;
+    setBusy(area);
+    const ok = await window.AreaOwners.set(area, u);
+    setBusy('');
+    toast(ok ? 'success' : 'error', ok ? ('บันทึกเจ้าของพื้นที่ ' + area + ' เรียบร้อย') : 'บันทึกไปที่ Google Sheet ไม่สำเร็จ ลองใหม่อีกครั้ง');
+  };
+  return (
+    <div>
+      <div style={{ color: 'var(--ink-dim)', fontSize: '0.9rem', lineHeight: 1.7, marginBottom: 12 }}>
+        กำหนดว่าแต่ละพื้นที่/ไลน์ผลิต ใครเป็น <b>เจ้าของพื้นที่ (ผจก.แผนก/ผจก.)</b> — ชื่อและลายเซ็นจะขึ้นในช่องเจ้าของพื้นที่ของใบแจ้งซ่อม (PDF) ตั้งแต่บันทึกใบแจ้งซ่อม
+        หากเลือก "อัตโนมัติ" ระบบจะใช้ผู้จัดการของแผนกที่ดูแลพื้นที่นั้น
+      </div>
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+        {areas.map(a => {
+          const cur = window.AreaOwners.get(a);
+          const auto = autoOf(a);
+          return (
+            <Field key={a} label={'พื้นที่ ' + a}>
+              <select className="select" disabled={busy === a} value={cur && cur.username ? cur.username : ''} onChange={e => change(a, e.target.value)}>
+                <option value="">{auto ? 'อัตโนมัติ: ' + auto.name : 'อัตโนมัติ (ยังไม่มีผู้จัดการแผนกนี้)'}</option>
+                {mgrs.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
+              </select>
+            </Field>
+          );
+        })}
+      </div>
     </div>
   );
 }
