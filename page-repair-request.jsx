@@ -42,7 +42,7 @@ function PageRepairRequest({ db, setDb, nav }) {
   // เจ้าของพื้นที่ (ผจก.แผนก/ผจก.) — ผู้จัดการที่ได้รับอนุมัติ; ค่าเริ่มต้น = ผู้ดูแลพื้นที่นั้นโดยอัตโนมัติ
   const ownerOptions = (db.users || []).filter(u => u && u.role === 'DeptManager' && (!u.status || u.status === 'approved'));
   const autoOwner = window.__areaManager ? window.__areaManager(form.area) : null;
-  const ownerChosen = form.areaOwnerUser ? ownerOptions.find(u => u.username === form.areaOwnerUser) : null;
+  const ownerChosen = null;
 
   // Area list = standard areas + any area that machines actually use (e.g. SHE, ACC, OFFICE)
   const areaOptions = React.useMemo(() => {
@@ -206,11 +206,8 @@ function PageRepairRequest({ db, setDb, nav }) {
             </select>
           </Field>
 
-          <Field label="เจ้าของพื้นที่ (ผจก.แผนก/ผจก.)">
-            <select className="select" value={form.areaOwnerUser || ''} onChange={e => set('areaOwnerUser', e.target.value)}>
-              <option value="">{autoOwner ? 'ตามพื้นที่ (อัตโนมัติ: ' + autoOwner.name + ')' : '— ไม่ระบุ —'}</option>
-              {ownerOptions.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
-            </select>
+          <Field label="เจ้าของพื้นที่ (ผจก.แผนก/ผจก.) — ผู้ดูแลระบบกำหนด">
+            <input className="input" value={autoOwner ? autoOwner.name : ''} readOnly placeholder="ยังไม่ได้กำหนด (ผู้ดูแลระบบกำหนดได้ที่ ผู้ดูแลระบบ > เจ้าของพื้นที่)" />
           </Field>
 
           {target === 'machine' && (
