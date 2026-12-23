@@ -69,7 +69,7 @@ function PageRepairRequest({ db, setDb, nav }) {
     if (me && !form.reporter && writerList.includes(me)) setForm(f => (f.reporter ? f : { ...f, reporter: me }));
   }, [writerList.join('|')]);
   const otherUsers = allUsers.filter(u => !ownerOptions.includes(u));
-  const ownerChosen = form.areaOwnerUser ? allUsers.find(u => u.username === form.areaOwnerUser) : null;
+  const ownerChosen = null;
 
   // Area list = standard areas + any area that machines actually use (e.g. SHE, ACC, OFFICE)
   const areaOptions = React.useMemo(() => {
@@ -233,19 +233,7 @@ function PageRepairRequest({ db, setDb, nav }) {
             </select>
           </Field>
 
-          <Field label="ผู้จัดการแผนก (เจ้าของพื้นที่) — เลือกใครก็ได้">
-            <select className="select" value={form.areaOwnerUser || ''} onChange={e => set('areaOwnerUser', e.target.value)}>
-              <option value="">{autoOwner ? 'ตามพื้นที่ (อัตโนมัติ: ' + autoOwner.name + ')' : '— เลือกผู้จัดการแผนก —'}</option>
-              <optgroup label="ผู้จัดการแผนก">
-                {ownerOptions.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
-              </optgroup>
-              {otherUsers.length > 0 && (
-                <optgroup label="ผู้ใช้งานอื่น">
-                  {otherUsers.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
-                </optgroup>
-              )}
-            </select>
-          </Field>
+          {/* เจ้าของพื้นที่กำหนดอัตโนมัติจากค่าที่ Admin ตั้งไว้ (แท็บ เจ้าของพื้นที่) */}
 
           {target === 'machine' && (
             <>
