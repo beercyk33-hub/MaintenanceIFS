@@ -1,7 +1,7 @@
 // Dashboard page
 function PageDashboard({ db, setDb, nav, currentUser, requestLogin }) {
-  // ฝ่ายผลิตเห็นเฉพาะเซ็นเซอร์ตู้แช่ (ไม่แสดงห้องเย็น) บนแดชบอร์ด
-  const isProductionUser = (() => { try { if (!currentUser) return false; const dept = currentUser.department || (window.__deptOf ? window.__deptOf(currentUser.username) : ''); const a = window.deptAreas ? window.deptAreas(dept) : null; return !!(a && a.includes('PRP')); } catch (e) { return false; } })();
+  // เซ็นเซอร์บนแดชบอร์ด: Admin/QA เห็นทั้งห้องเย็นและตู้แช่, WH เห็นเฉพาะห้องเย็น, ฝ่ายผลิตเห็นเฉพาะตู้แช่, คนอื่นไม่เห็น
+  const iotFilter = (() => { try { if (!currentUser) return null; const dept = currentUser.department || (window.__deptOf ? window.__deptOf(currentUser.username) : ''); const a = (window.deptAreas ? window.deptAreas(dept) : null) || []; const all = currentUser.role === 'Admin' || currentUser.role === 'QA' || (window.isQaUser && window.isQaUser(currentUser)); const isCold = (x) => /ห้องเย็น|^cr-|^wh/i.test(String(x.name || '') + ' ' + String(x.id || '')); const isFz = (x) => /ตู้แช่|^fz-/i.test(String(x.name || '') + ' ' + String(x.id || '')); if (all) return () => true; if (a.includes('WH')) return isCold; if (a.includes('PRP')) return isFz; return null; } catch (e) { return null; } })();
   const [detailView, setDetailView] = React.useState(null); // null | 'machines' | 'all-requests' | 'wait' | 'doing' | 'done' | 'pm-due'
 
   const machines = db?.machines || [];
@@ -110,7 +110,7 @@ function PageDashboard({ db, setDb, nav, currentUser, requestLogin }) {
       </div>
 
       {/* Live cold-room sensors (incl. WH) */}
-      {window.IoTStrip && <window.IoTStrip onOpen={() => nav && nav('iot')} filter={isProductionUser ? (x => /ตู้แช่|^fz-/i.test(String(x.name || '') + ' ' + String(x.id || ''))) : undefined} />}
+      {window.IoTStrip && iotFilter && <window.IoTStrip onOpen={() => nav && nav('iot')} filter={iotFilter} />}
 
       {/* Recent + Machines + Technicians */}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
