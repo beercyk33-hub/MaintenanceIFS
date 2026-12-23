@@ -54,9 +54,10 @@ function PageRepairRequest({ db, setDb, nav }) {
   const writerNames = aoRec && aoRec.writers
     ? String(aoRec.writers).split(',').map(x => x.trim()).filter(Boolean).map(un => { const u = (db.users || []).find(y => y && String(y.username).toLowerCase() === un.toLowerCase()); return u ? u.name : null; }).filter(Boolean)
     : [];
-  // รายชื่อที่เลือกได้ = ผู้ใช้งานที่มีลายเซ็นในระบบเท่านั้น
-  const allUsers = (db.users || []).filter(u => u && u.username && (!u.status || u.status === 'approved') && hasSig(u));
-  const writerList = writerNames.length ? writerNames : allUsers.map(u => u.name);
+  // ผู้จัดการแผนก (เจ้าของพื้นที่) เลือกได้ทุกคน เพราะบางแผนกเขียนให้แผนกอื่น (เช่น QA/Safety ต้องให้หัวหน้าของตนเซ็น)
+  const allUsers = (db.users || []).filter(u => u && u.username && (!u.status || u.status === 'approved'));
+  // ผู้เขียนใบแจ้งซ่อม: ผู้ใช้ที่มีลายเซ็น (หรือรายชื่อที่ Admin กำหนดไว้ให้พื้นที่นั้น)
+  const writerList = writerNames.length ? writerNames : allUsers.filter(hasSig).map(u => u.name);
   React.useEffect(() => {
     const me = window.__currentUser && window.__currentUser.name;
     if (me && !form.reporter && writerList.includes(me)) setForm(f => (f.reporter ? f : { ...f, reporter: me }));
@@ -226,11 +227,11 @@ function PageRepairRequest({ db, setDb, nav }) {
             </select>
           </Field>
 
-          <Field label="ผู้จัดการแผนก (เจ้าของพื้นที่)">
+          <Field label="ผู้จัดการแผนก (เจ้าของพื้นที่) — เลือกใครก็ได้">
             <select className="select" value={form.areaOwnerUser || ''} onChange={e => set('areaOwnerUser', e.target.value)}>
               <option value="">{autoOwner ? 'ตามพื้นที่ (อัตโนมัติ: ' + autoOwner.name + ')' : '— เลือกผู้จัดการแผนก —'}</option>
               <optgroup label="ผู้จัดการแผนก">
-                {ownerOptions.filter(hasSig).map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
+                {ownerOptions.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
               </optgroup>
               {otherUsers.length > 0 && (
                 <optgroup label="ผู้ใช้งานอื่น">
