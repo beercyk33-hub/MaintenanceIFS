@@ -57,9 +57,15 @@ function PageRepairRequest({ db, setDb, nav }) {
   // ผู้จัดการแผนก (เจ้าของพื้นที่) เลือกได้ทุกคน เพราะบางแผนกเขียนให้แผนกอื่น (เช่น QA/Safety ต้องให้หัวหน้าของตนเซ็น)
   const allUsers = (db.users || []).filter(u => u && u.username && (!u.status || u.status === 'approved'));
   // ผู้เขียนใบแจ้งซ่อม: ผู้ใช้ที่มีลายเซ็น (หรือรายชื่อที่ Admin กำหนดไว้ให้พื้นที่นั้น)
-  const writerList = writerNames.length ? writerNames : allUsers.filter(hasSig).map(u => u.name);
+  // ผู้ที่ Admin กำหนดเป็นผู้เขียนของพื้นที่ใดพื้นที่หนึ่ง เขียนใบให้พื้นที่อื่นได้ด้วย (เลือกชื่อตัวเองได้)
+  const meU = window.__currentUser;
+  const meDb = meU ? (db.users || []).find(u => u && String(u.username).toLowerCase() === String(meU.username).toLowerCase()) : null;
+  const meIsWriter = !!meDb && !!window.AreaOwners && Object.values(window.AreaOwners.all() || {}).some(x => x && String(x.writers || '').split(',').map(t => t.trim().toLowerCase()).includes(String(meDb.username).toLowerCase()));
+  const writerList = writerNames.length
+    ? (meIsWriter && !writerNames.includes(meDb.name) ? [...writerNames, meDb.name] : writerNames)
+    : allUsers.filter(hasSig).map(u => u.name);
   React.useEffect(() => {
-    const me = window.__currentUser && window.__currentUser.name;
+    const me = (meDb && meDb.name) || (window.__currentUser && window.__currentUser.name);
     if (me && !form.reporter && writerList.includes(me)) setForm(f => (f.reporter ? f : { ...f, reporter: me }));
   }, [writerList.join('|')]);
   const otherUsers = allUsers.filter(u => !ownerOptions.includes(u));
