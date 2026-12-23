@@ -26,7 +26,8 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   // Status definitions with colour theme + icon.
   const STATUSES = [
     { key: 'รอประเมิน',       icon: 'user',     accent: '#8ad6ff', tint: 'rgba(138,214,255,0.14)', border: 'rgba(138,214,255,0.34)', desc: 'มอบหมายช่างแล้ว รอช่างตรวจเช็คและประเมินแนวทางซ่อม' },
-    { key: 'รออนุมัติ',       icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'ช่างประเมินแล้ว รอ QA/Safety ประเมินความเสี่ยงและอนุมัติ' },
+    { key: 'รออนุมัติ',       icon: 'bell',     accent: '#6c8cff', tint: 'rgba(108,140,255,0.14)', border: 'rgba(108,140,255,0.34)', desc: 'ช่างประเมินแล้ว รอ QA/Safety ประเมินความเสี่ยง' },
+    { key: 'รออนุมัติซ่อม',   icon: 'check',    accent: '#1f9d6b', tint: 'rgba(31,157,107,0.14)',  border: 'rgba(31,157,107,0.36)',  desc: 'QA/Safety ประเมินความเสี่ยงครบแล้ว รออนุมัติซ่อม', virtual: true },
     { key: 'ถูกปฏิเสธ',       icon: 'close',    accent: '#ff5a7a', tint: 'rgba(255,90,122,0.14)',  border: 'rgba(255,90,122,0.34)',  desc: 'ปฏิเสธจากผู้อนุมัติคนใดคนหนึ่ง' },
     { key: 'รอรับงาน',        icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'QA/Safety อนุมัติแล้ว รอช่างเข้าซ่อม' },
     { key: 'กำลังดำเนินการ',  icon: 'bolt',     accent: '#6cb8ff', tint: 'rgba(108,184,255,0.14)', border: 'rgba(108,184,255,0.34)', desc: 'ช่างกำลังซ่อมอยู่' },
@@ -35,19 +36,24 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     { key: 'ซ่อมเสร็จ',       icon: 'check',    accent: '#34e3a5', tint: 'rgba(52,227,165,0.14)',  border: 'rgba(52,227,165,0.34)',  desc: 'งานปิดสมบูรณ์ มีบันทึกการซ่อม' },
     { key: 'ยกเลิก',          icon: 'close',    accent: '#9ab0d6', tint: 'rgba(154,176,214,0.10)', border: 'rgba(154,176,214,0.30)', desc: 'ยกเลิกใบงาน ไม่ดำเนินการต่อ' },
   ];
-  const STATUS_KEYS = STATUSES.map(s => s.key);
+  const STATUS_KEYS = STATUSES.filter(s => !s.virtual).map(s => s.key);
   // ไม่มีสถานะ "รอมอบหมาย" แล้ว — ใบเก่าที่ค้างสถานะนี้นับเป็น "รอช่างประเมินหน้างาน"
   const normSt = (st) => (st === 'รอมอบหมาย' ? 'รอประเมิน' : st);
+  // กลุ่มสถานะที่แสดงในการ์ด: ใบที่อยู่ขั้น "รออนุมัติ" และ QA + Safety ประเมินความเสี่ยงครบแล้ว → การ์ด "รออนุมัติซ่อม"
+  const stOf = (r) => {
+    const k = STATUS_KEYS.includes(normSt(r.status)) ? normSt(r.status) : 'รอรับงาน';
+    if (k === 'รออนุมัติ' && window.nextApprovalRole) { const n = window.nextApprovalRole(r); if (n && n.key === 'qaApprove') return 'รออนุมัติซ่อม'; }
+    return k;
+  };
   // ตรวจรับงานแล้ว (ในส่วนของฉัน) → งานหายจากรายการรอตรวจรับงานของคนนั้น
   const doneByMe = (r) => !!currentUser && r.status === 'รอตรวจรับงาน' && (window.isAcceptUser ? window.isAcceptUser(currentUser) : ['QA', 'Safety', 'Reporter'].includes(currentUser.role)) && !!window.acceptSlots && window.acceptSlots(currentUser, r).length === 0;
 
   // Counts per status (incl. legacy records with unknown status falling back to "รอรับงาน")
   const counts = React.useMemo(() => {
-    const c = Object.fromEntries(STATUS_KEYS.map(s => [s, 0]));
+    const c = Object.fromEntries(STATUSES.map(s => [s.key, 0]));
     for (const r of db.repairRequests) {
       if (doneByMe(r)) continue;
-      const k = STATUS_KEYS.includes(normSt(r.status)) ? normSt(r.status) : 'รอรับงาน';
-      c[k]++;
+      c[stOf(r)]++;
     }
     return c;
   }, [db.repairRequests, currentUser]);
@@ -145,7 +151,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   if (selectedStatus) {
     const def = STATUSES.find(s => s.key === selectedStatus) || STATUSES[0];
     const list = (() => {
-      let l = db.repairRequests.filter(r => !doneByMe(r)).filter(r => (STATUS_KEYS.includes(normSt(r.status)) ? normSt(r.status) : 'รอรับงาน') === selectedStatus);
+      let l = db.repairRequests.filter(r => !doneByMe(r)).filter(r => stOf(r) === selectedStatus);
       if (q.trim()) {
         const k = q.trim().toLowerCase();
         l = l.filter(r =>
