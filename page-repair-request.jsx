@@ -42,6 +42,13 @@ function PageRepairRequest({ db, setDb, nav }) {
   // เจ้าของพื้นที่ (ผจก.แผนก/ผจก.) — ผู้จัดการที่ได้รับอนุมัติ; ค่าเริ่มต้น = ผู้ดูแลพื้นที่นั้นโดยอัตโนมัติ
   const ownerOptions = (db.users || []).filter(u => u && u.role === 'DeptManager' && (!u.status || u.status === 'approved'));
   const autoOwner = window.__areaManager ? window.__areaManager(form.area) : null;
+  // ผู้เขียนใบแจ้งซ่อมของพื้นที่นี้ (Admin กำหนด) — ถ้ากำหนดไว้ให้เลือกชื่อผู้แจ้งจากรายชื่อ
+  const [, aoTick] = React.useState(0);
+  React.useEffect(() => (window.AreaOwners ? window.AreaOwners.subscribe(() => aoTick(x => x + 1)) : undefined), []);
+  const aoRec = window.AreaOwners ? window.AreaOwners.get(form.area) : null;
+  const writerNames = aoRec && aoRec.writers
+    ? String(aoRec.writers).split(',').map(x => x.trim()).filter(Boolean).map(un => { const u = (db.users || []).find(y => y && String(y.username).toLowerCase() === un.toLowerCase()); return u ? u.name : null; }).filter(Boolean)
+    : [];
   const allUsers = (db.users || []).filter(u => u && u.username && (!u.status || u.status === 'approved'));
   const otherUsers = allUsers.filter(u => !ownerOptions.includes(u));
   const ownerChosen = form.areaOwnerUser ? allUsers.find(u => u.username === form.areaOwnerUser) : null;
@@ -260,7 +267,14 @@ function PageRepairRequest({ db, setDb, nav }) {
           )}
 
           <Field label="ผู้แจ้งซ่อม" required>
-            <input className="input" value={form.reporter} onChange={e => set('reporter', e.target.value)} placeholder="ชื่อ-สกุล" required />
+            {writerNames.length ? (
+              <select className="select" value={form.reporter} onChange={e => set('reporter', e.target.value)} required>
+                <option value="">— เลือกผู้แจ้งซ่อม —</option>
+                {writerNames.map(n => <option key={n} value={n}>{n}</option>)}
+              </select>
+            ) : (
+              <input className="input" value={form.reporter} onChange={e => set('reporter', e.target.value)} placeholder="ชื่อ-สกุล" required />
+            )}
           </Field>
           <Field label="หน่วยงาน/แผนกผู้แจ้ง">
             <input className="input" value={form.department} onChange={e => set('department', e.target.value)} placeholder="เช่น ผลิต PRP" />
