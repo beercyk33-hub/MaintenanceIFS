@@ -1,6 +1,6 @@
 // Dashboard page
 function PageDashboard({ db, setDb, nav, currentUser, requestLogin }) {
-  // ฝ่ายผลิตไม่ต้องเห็นแถบเซ็นเซอร์ห้องเย็นบนแดชบอร์ด
+  // ฝ่ายผลิตเห็นเฉพาะเซ็นเซอร์ตู้แช่ (ไม่แสดงห้องเย็น) บนแดชบอร์ด
   const isProductionUser = (() => { try { if (!currentUser) return false; const dept = currentUser.department || (window.__deptOf ? window.__deptOf(currentUser.username) : ''); const a = window.deptAreas ? window.deptAreas(dept) : null; return !!(a && a.includes('PRP')); } catch (e) { return false; } })();
   const [detailView, setDetailView] = React.useState(null); // null | 'machines' | 'all-requests' | 'wait' | 'doing' | 'done' | 'pm-due'
 
@@ -110,7 +110,7 @@ function PageDashboard({ db, setDb, nav, currentUser, requestLogin }) {
       </div>
 
       {/* Live cold-room sensors (incl. WH) */}
-      {window.IoTStrip && !isProductionUser && <window.IoTStrip onOpen={() => nav && nav('iot')} />}
+      {window.IoTStrip && <window.IoTStrip onOpen={() => nav && nav('iot')} filter={isProductionUser ? (x => /ตู้แช่|^fz-/i.test(String(x.name || '') + ' ' + String(x.id || ''))) : undefined} />}
 
       {/* Recent + Machines + Technicians */}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
