@@ -95,7 +95,13 @@
             title: id + ' เปลี่ยนสถานะ', text: (p.s || '-') + ' → ' + (c.s || '-') });
         }
       }
-      if (c.a && p.a !== c.a) ev.push({ type: 'assign', reqId: id, aud: { names: [c.a], areas: [r.area] }, title: id + ' มอบหมายงานให้ ' + c.a, text: what + ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม' });
+      if (c.a && p.a !== c.a) {
+        // โอนงานระหว่างช่าง (ปุ่ม "โอนงาน" ในสถานะงานช่าง) → แจ้งช่างที่รับต่อและช่างเดิม
+        const tf = r.transfer && r.transfer.to === c.a ? r.transfer : null;
+        ev.push({ type: 'assign', reqId: id, aud: { names: tf && tf.from ? [c.a, tf.from] : [c.a], areas: [r.area] },
+          title: id + (tf ? ' โอนงานให้ ' : ' มอบหมายงานให้ ') + c.a,
+          text: what + (tf ? ' · โอนจาก ' + (tf.from || '-') + (tf.by ? ' (โดย ' + tf.by + ')' : '') + ' ให้รับงานต่อ' : ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม') });
+      }
       for (const k of Object.keys(APPR)) {
         if (p.ap[k] !== c.ap[k] && (c.ap[k] === 'approved' || c.ap[k] === 'rejected')) {
           const ok = c.ap[k] === 'approved';
