@@ -455,6 +455,18 @@ function App() {
     const dept = (w && (w.department || (window.__deptOf && window.__deptOf(w.username)))) || deptText || '';
     const wa = dept ? deptAreas(dept) : null;
     const ar = String(area || '').toLowerCase();
+    // อ้างอิงตามที่ Admin กำหนดไว้ (แท็บ "เจ้าของพื้นที่"): ผู้เขียนถูกกำหนดเป็นผู้เขียนของพื้นที่ใด → ผู้จัดการของพื้นที่บ้านของผู้เขียนเป็นเจ้าของพื้นที่
+    if (w && window.AreaOwners && window.AreaOwners.all) {
+      const un = String(w.username).toLowerCase();
+      const homes = Object.values(window.AreaOwners.all() || {}).filter(x => x && String(x.writers || '').split(',').map(t => t.trim().toLowerCase()).includes(un));
+      if (homes.length) {
+        if (homes.some(h => String(h.area).toLowerCase() === ar)) return window.__areaManager(area);
+        const wal = (wa || []).map(x => String(x).toLowerCase());
+        const home = homes.find(h => wal.includes(String(h.area).toLowerCase())) || homes[0];
+        const m = window.__areaManager(home.area);
+        if (m) return m;
+      }
+    }
     if (wa && ar && !wa.some(a => String(a).toLowerCase() === ar)) { const h = window.__deptHead(dept); if (h) return h; }
     return window.__areaManager(area);
   };
