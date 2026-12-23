@@ -128,7 +128,12 @@ function buildMessage(ev, row) {
       if (ev.st === 'รอรับงาน') return { title: id + ' QA อนุมัติซ่อมแล้ว', body: what + (row.assignee ? ' · ช่าง ' + row.assignee : '') + ' · เข้าซ่อมและบันทึกการซ่อมได้' };
       if (ev.st === 'รอตรวจรับงาน') return { title: id + ' ซ่อมเสร็จ รอตรวจรับงาน', body: what + ' · ช่างซ่อมเสร็จแล้ว รอผู้แจ้งซ่อม / QA / Safety ตรวจรับงาน' };
       return { title: id + ' เปลี่ยนสถานะ', body: (what ? what + ' → ' : '') + (row.status || '') };
-    case 'assign': return { title: id + ' มอบหมายงานให้ ' + (row.assignee || '-'), body: what + ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม' };
+    case 'assign': {
+      let tf = null;
+      try { const t = typeof row.transfer === 'string' ? JSON.parse(row.transfer) : row.transfer; if (t && t.to === row.assignee) tf = t; } catch (e) {}
+      if (tf) return { title: id + ' โอนงานให้ ' + (row.assignee || '-'), body: what + ' · โอนจาก ' + (tf.from || '-') + (tf.by ? ' (โดย ' + tf.by + ')' : '') + ' ให้รับงานต่อ' };
+      return { title: id + ' มอบหมายงานให้ ' + (row.assignee || '-'), body: what + ' · ให้ตรวจเช็คและประเมินแนวทางซ่อม' };
+    }
     case 'approve': return { title: id + ' · ' + APPR[ev.k] + ' อนุมัติแล้ว', body: what + (ev.k !== 'qaApprove' && bothAssessed(row) ? ' · ประเมินครบแล้ว ส่งต่อให้ QA กดอนุมัติซ่อม' : NEXT[ev.k] ? ' · รอ ' + NEXT[ev.k] + ' ประเมิน' : ' · อนุมัติครบแล้ว ช่างเข้าซ่อมและบันทึกการซ่อมได้') };
     case 'reject': return { title: id + ' · ' + APPR[ev.k] + ' ไม่อนุมัติ', body: what + ' · ให้ช่างแก้ไขแล้วส่งใหม่' };
     case 'record': return { title: 'บันทึกการซ่อม ' + id, body: what };
