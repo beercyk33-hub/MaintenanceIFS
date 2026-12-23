@@ -194,10 +194,10 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const passedApproval = PAST_APPROVAL.includes(r.status) && slot('coo').status !== 'rejected' && slot('qaApprove').status !== 'rejected';
   const repairApproved = approved('qaApprove') || approved('coo') || passedApproval;
   const cooSigName = approved('coo') ? slot('coo').name : (repairApproved ? ((window.__cooName && window.__cooName()) || '') : '');
-  // เจ้าของพื้นที่ (ผจก.แผนกที่ดูแลพื้นที่) : ขึ้นเมื่อใบงานผ่านการอนุมัติแล้ว
+  // เจ้าของพื้นที่ (ผจก.แผนกที่ดูแลพื้นที่) : ขึ้นลายเซ็นตั้งแต่บันทึกใบแจ้งซ่อม (วันที่ = วันที่แจ้ง)
   const areaMgr = window.__areaManager ? window.__areaManager(r.area) : null;
-  const ownerName = approved('deptManager') ? slot('deptManager').name : (repairApproved && areaMgr ? areaMgr.name : '');
-  const ownerDate = approved('deptManager') ? slot('deptManager').date : (repairApproved ? (slot('safety').date || slot('qaRisk').date || '') : '');
+  const ownerName = approved('deptManager') ? slot('deptManager').name : (areaMgr ? areaMgr.name : '');
+  const ownerDate = approved('deptManager') ? slot('deptManager').date : (areaMgr ? (r.date || '') : '');
   const cooSigDate = approved('coo') ? slot('coo').date : (approved('qaApprove') ? slot('qaApprove').date : (repairApproved ? (slot('safety').date || slot('qaRisk').date || '') : ''));
   const timeText = (d, t) => [d ? fmtN(d) : '', t || ''].filter(Boolean).join(' เวลา ');
 
