@@ -83,7 +83,7 @@ const NAV = [
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
   { key: 'qa-approve',   label: 'อนุมัติซ่อม',        icon: 'check',    roles: ['QA', 'Admin'] },
   { key: 'verify',       label: 'ทวนสอบงานซ่อม',      icon: 'check',    users: ['tech1'] },
-  { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true, alsoUsers: ['tech1'] },
+  { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true, alsoUsers: ['tech1', 'tech2', 'tech3'] },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar', hideFor: ['pd_manager', 'wh_manager'] },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
   { key: 'reports',      label: 'รายงาน & สถิติ',     icon: 'chart'     },
@@ -489,7 +489,7 @@ function App() {
     case 'reports':      page = <window.PageReports {...props} />; break;
     case 'iot':          page = <window.PageIoT {...props} />; break;
     case 'assign':       page = <window.PageAssign {...props} />; break;
-    case 'techstatus':   page = (window.__engAdmin || String((currentUser && currentUser.username) || '').toLowerCase() === 'tech1') ? <window.PageTechStatus {...props} /> : <window.PageDashboard {...props} />; break;
+    case 'techstatus':   page = (window.__engAdmin || ['tech1', 'tech2', 'tech3'].includes(String((currentUser && currentUser.username) || '').toLowerCase())) ? <window.PageTechStatus {...props} /> : <window.PageDashboard {...props} />; break;
     case 'signatures':   page = window.__engAdmin ? <window.PageSignatures {...props} /> : <window.PageDashboard {...props} />; break;
     case 'verify':       page = (window.PageVerify ? <window.PageVerify {...props} /> : <window.PageDashboard {...props} />); break;
     case 'qa-approve':   page = (window.PageQaApprove ? <window.PageQaApprove {...props} /> : <window.PageDashboard {...props} />); break;
