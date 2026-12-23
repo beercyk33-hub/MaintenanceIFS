@@ -53,10 +53,13 @@ function techAreasOf(user, db) {
   return real.length ? real : null;
 }
 function reporterAreas(user, db) {
-  if (!user || user.role !== 'Reporter') return null;
+  if (!user || (user.role !== 'Reporter' && user.role !== 'DeptManager')) return null;
   let dept = user.department;
   if (!dept && db && db.users) { const u = db.users.find(x => x && x.username === user.username); dept = u && u.department; }
-  return deptAreas(dept);
+  const a = deptAreas(dept);
+  // ผู้จัดการแผนกซ่อมบำรุง (Eng) เห็นทุกพื้นที่; แผนกอื่นเห็นเฉพาะพื้นที่ของแผนกตัวเอง
+  if (user.role === 'DeptManager' && a && a.length === 1 && a[0] === 'Eng') return null;
+  return a;
 }
 function scopeDb(db, areas) {
   if (!areas) return db;
@@ -81,12 +84,12 @@ const NAV = [
   { key: 'qa-approve',   label: 'อนุมัติซ่อม',        icon: 'check',    roles: ['QA', 'Admin'] },
   { key: 'verify',       label: 'ทวนสอบงานซ่อม',      icon: 'check',    users: ['tech1'] },
   { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true },
-  { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar', hideFor: ['pd_manager'] },
+  { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar', hideFor: ['pd_manager', 'wh_manager'] },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
   { key: 'reports',      label: 'รายงาน & สถิติ',     icon: 'chart'     },
   { key: 'iot',          label: 'เซ็นเซอร์ IoT',       icon: 'bolt', hideFor: ['pd_manager'] },
   { key: 'settings',     label: 'ตั้งค่าความเป็นส่วนตัว', icon: 'user'   },
-  { key: 'admin',        label: 'ส่วนผู้ดูแลระบบ',    icon: 'shield', hideFor: ['pd_manager'] },
+  { key: 'admin',        label: 'ส่วนผู้ดูแลระบบ',    icon: 'shield', hideFor: ['pd_manager', 'wh_manager'] },
 ];
 
 const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarCollapsed, currentUser, onUserClick }) => (
