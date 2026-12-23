@@ -41,7 +41,7 @@ function PageRepairRequest({ db, setDb, nav }) {
 
   // เจ้าของพื้นที่ (ผจก.แผนก/ผจก.) — ผู้จัดการที่ได้รับอนุมัติ; ค่าเริ่มต้น = ผู้ดูแลพื้นที่นั้นโดยอัตโนมัติ
   const ownerOptions = (db.users || []).filter(u => u && u.role === 'DeptManager' && (!u.status || u.status === 'approved'));
-  const autoOwner = window.__areaManager ? window.__areaManager(form.area) : null;
+  const autoOwner = window.__ownerFor ? window.__ownerFor(form.area, form.reporter, form.department) : (window.__areaManager ? window.__areaManager(form.area) : null);
   // ผู้เขียนใบแจ้งซ่อมของพื้นที่นี้ (Admin กำหนด) — ถ้ากำหนดไว้ให้เลือกชื่อผู้แจ้งจากรายชื่อ
   const [, aoTick] = React.useState(0);
   React.useEffect(() => {
@@ -130,7 +130,7 @@ function PageRepairRequest({ db, setDb, nav }) {
     setSaving(true);
     // 1) Save locally first so the UI is never blocked
     let record = { ...form, targetType: target, machineId: code, machineName: (form.machineName || '').trim() };
-    { const ow = ownerChosen || autoOwner; record.areaOwnerUser = ow ? ow.username : ''; record.areaOwner = ow ? ow.name : ''; }
+    { const ow = ownerChosen || autoOwner; record.areaOwnerUser = ow ? ow.username : ''; record.areaOwner = ow ? ow.name : ''; record.areaOwnerChosen = !!ownerChosen; }
     // มอบหมายอัตโนมัติ: พื้นที่นี้มีช่างรับผิดชอบ → ส่งให้ช่างทันที (เลือกคนที่มีงานค้างน้อยที่สุด) สถานะ "รอช่างประเมินหน้างาน"
     // ไม่มีช่างรับผิดชอบพื้นที่นั้น → คงสถานะ "รอมอบหมาย" ให้แอดมิน Eng มอบหมายเอง
     try {
