@@ -196,7 +196,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const cooSigName = approved('coo') ? slot('coo').name : (repairApproved ? ((window.__cooName && window.__cooName()) || '') : '');
   // เจ้าของพื้นที่ (ผจก.แผนกที่ดูแลพื้นที่) : ขึ้นลายเซ็นตั้งแต่บันทึกใบแจ้งซ่อม (วันที่ = วันที่แจ้ง)
   const areaMgr = window.__areaManager ? window.__areaManager(r.area) : null;
-  const pickedOwner = r.areaOwner || (areaMgr ? areaMgr.name : '');
+  const pickedOwner = areaMgr ? areaMgr.name : (r.areaOwner || '');
   const ownerName = approved('deptManager') ? slot('deptManager').name : pickedOwner;
   const ownerDate = approved('deptManager') ? slot('deptManager').date : (pickedOwner ? (r.date || '') : '');
   const cooSigDate = approved('coo') ? slot('coo').date : (approved('qaApprove') ? slot('qaApprove').date : (repairApproved ? (slot('safety').date || slot('qaRisk').date || '') : ''));
