@@ -141,7 +141,7 @@ const firstWord = (x) => strip(x).split(/\s+/)[0];
 const sameName = (a, b) => !!a && !!b && (a === b || (firstWord(a) && firstWord(a) === firstWord(b)));
 const AREA_RULES = [
   [/ผลิต|production|prp|prc|prb|uht|(^|[^a-z])pd([^a-z]|$)/, ['PRP', 'PRC', 'PRB', 'UHT']],
-  [/จัดซื้อ|purchas|(^|[^a-z])pur([^a-z]|$)/, ['OFFICE', 'Office', 'จัดซื้อ/ขนส่ง']],
+  [/จัดซื้อ|purchas|(^|[^a-z])pur([^a-z]|$)/, ['จัดซื้อ/ขนส่ง']],
   [/wh|คลัง|warehouse/, ['WH']],
   [/qa|qc|คุณภาพ|quality/, ['QC', 'QA', 'QC Line', 'QC Lab micro', 'QC WH']],
   [/hr|บุคคล/, ['HR']],
