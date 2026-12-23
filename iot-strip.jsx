@@ -31,8 +31,10 @@
     );
   }
 
-  function IoTStrip({ onOpen }) {
-    const { sensors, latest, status, error } = window.useIoT();
+  function IoTStrip({ onOpen, filter }) {
+    const iot = window.useIoT();
+    const { latest, status, error } = iot;
+    const sensors = filter ? (iot.sensors || []).filter(filter) : iot.sensors;
     if (!sensors || sensors.length === 0) return null;
     const statusTag = (() => {
       const map = {
