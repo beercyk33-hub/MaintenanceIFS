@@ -9,6 +9,7 @@ function PageRepairRequest({ db, setDb, nav }) {
     machineName: '',
     area: 'PRP',
     reporter: '',
+    areaOwnerUser: '',
     symptom: '',
     urgency: 'ไม่เร่งด่วน',
     status: 'รอประเมิน', // ส่งให้ช่างประเมินหน้างานทันที (ไม่มีขั้น "รอมอบหมาย")
@@ -37,6 +38,11 @@ function PageRepairRequest({ db, setDb, nav }) {
     { key: 'other',     label: 'อื่นๆ' },
   ];
   const target = form.targetType || 'machine';
+
+  // เจ้าของพื้นที่ (ผจก.แผนก/ผจก.) — ผู้จัดการที่ได้รับอนุมัติ; ค่าเริ่มต้น = ผู้ดูแลพื้นที่นั้นโดยอัตโนมัติ
+  const ownerOptions = (db.users || []).filter(u => u && u.role === 'DeptManager' && (!u.status || u.status === 'approved'));
+  const autoOwner = window.__areaManager ? window.__areaManager(form.area) : null;
+  const ownerChosen = form.areaOwnerUser ? ownerOptions.find(u => u.username === form.areaOwnerUser) : null;
 
   // Area list = standard areas + any area that machines actually use (e.g. SHE, ACC, OFFICE)
   const areaOptions = React.useMemo(() => {
@@ -103,6 +109,7 @@ function PageRepairRequest({ db, setDb, nav }) {
     setSaving(true);
     // 1) Save locally first so the UI is never blocked
     let record = { ...form, targetType: target, machineId: code, machineName: (form.machineName || '').trim() };
+    { const ow = ownerChosen || autoOwner; record.areaOwnerUser = ow ? ow.username : ''; record.areaOwner = ow ? ow.name : ''; }
     // มอบหมายอัตโนมัติ: พื้นที่นี้มีช่างรับผิดชอบ → ส่งให้ช่างทันที (เลือกคนที่มีงานค้างน้อยที่สุด) สถานะ "รอช่างประเมินหน้างาน"
     // ไม่มีช่างรับผิดชอบพื้นที่นั้น → คงสถานะ "รอมอบหมาย" ให้แอดมิน Eng มอบหมายเอง
     try {
@@ -196,6 +203,13 @@ function PageRepairRequest({ db, setDb, nav }) {
           <Field label="ไลน์ผลิต/พื้นที่" required>
             <select className="select" value={form.area} onChange={e => pickArea(e.target.value)}>
               {areaOptions.map(a => <option key={a}>{a}</option>)}
+            </select>
+          </Field>
+
+          <Field label="เจ้าของพื้นที่ (ผจก.แผนก/ผจก.)">
+            <select className="select" value={form.areaOwnerUser || ''} onChange={e => set('areaOwnerUser', e.target.value)}>
+              <option value="">{autoOwner ? 'ตามพื้นที่ (อัตโนมัติ: ' + autoOwner.name + ')' : '— ไม่ระบุ —'}</option>
+              {ownerOptions.map(u => <option key={u.username} value={u.username}>{u.name}{u.department ? ' (' + u.department + ')' : ''}</option>)}
             </select>
           </Field>
 
