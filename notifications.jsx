@@ -46,7 +46,7 @@
     const a = ev.aud;
     if (!a) return true;
     // แอดมิน Eng / QA / Safety เห็นความเคลื่อนไหวของใบแจ้งซ่อมทุกเรื่อง
-    if (me.role === 'Admin' || me.role === 'QA' || me.role === 'Safety') return true;
+    if (!ev.strict && (me.role === 'Admin' || me.role === 'QA' || me.role === 'Safety')) return true;
     if (a.roles && a.roles.indexOf(me.role) >= 0) return true;
     // ผู้แจ้งซ่อม: แจ้งเตือนเฉพาะเรื่องของพื้นที่แผนกตัวเอง
     if (me.role === 'Reporter' && a.areas && window.__reporterAreas && a.areas.some(x => window.__reporterAreas.includes(x))) return true;
@@ -120,6 +120,70 @@
     return ev;
   }
 
+  // ---------------------------------------------------------------- งานค้างเกิน 1 วัน
+  // งานที่สถานะไม่เปลี่ยนเกิน 24 ชม. → เตือนผู้รับผิดชอบขั้นตอนนั้น (ซ้ำวันละครั้งจนกว่าสถานะจะเปลี่ยน)
+  const STALE_KEY = 'mifs.notify.stale.v1';
+  const STALE_MS = 24 * 3600 * 1000;
+  const STALE_DONE = ['ซ่อมเสร็จ', 'ยกเลิก'];
+  const apSt = (r, k) => (r.approvals && r.approvals[k] && r.approvals[k].status) || '';
+  function staleAud(r) {
+    const area = r.area ? [r.area] : [];
+    if (r.status === 'รออนุมัติ') {
+      if (apSt(r, 'qaRisk') !== 'approved' && apSt(r, 'qaRisk') !== 'rejected') return { roles: ['QA', 'Admin'], areas: area, who: 'QA' };
+      if (apSt(r, 'safety') !== 'approved' && apSt(r, 'safety') !== 'rejected') return { roles: ['Safety'], areas: area, who: 'Safety' };
+      return { roles: ['QA', 'Admin'], areas: area, who: 'QA (อนุมัติซ่อม)' };
+    }
+    if (r.status === 'รอตรวจรับงาน') return { roles: ['QA', 'Safety'], names: r.assignee ? [r.assignee] : [], areas: area, who: 'ผู้แจ้ง / QA / Safety' };
+    if (!r.assignee) return { roles: ['Admin'], areas: [], who: 'แอดมิน (ยังไม่ได้มอบหมายช่าง)' };
+    return { names: [r.assignee], roles: [], areas: [], who: 'ช่าง ' + r.assignee };
+  }
+  function checkStale(db) {
+    try {
+      const me = window.__currentUser;
+      const reqs = (db && db.repairRequests) || [];
+      if (!me || !reqs.length) return;
+      const st = load(STALE_KEY, {});
+      const now = Date.now();
+      const keep = {};
+      const out = [];
+      for (const r of reqs) {
+        if (!r || r.id == null || STALE_DONE.indexOf(r.status) >= 0) continue;
+        const sig = [r.status, r.assignee, apSt(r, 'qaRisk'), apSt(r, 'safety'), apSt(r, 'qaApprove')].join('|');
+        let e = st[r.id];
+        if (!e || e.sig !== sig) {
+          let base = now;
+          if (!e) {
+            const d = Date.parse((r.date || '') + 'T' + (r.time || '00:00'));
+            const a = Date.parse(r.assignedAt || '');
+            const s2 = Date.parse(r.statusAt || '');
+            base = Math.max(isNaN(d) ? 0 : d, isNaN(a) ? 0 : a, isNaN(s2) ? 0 : s2) || now;
+          }
+          e = { sig: sig, since: base, last: 0 };
+        }
+        keep[r.id] = e;
+        if (now - e.since < STALE_MS || now - e.last < STALE_MS) continue;
+        const aud = staleAud(r);
+        if (!forMe({ aud: aud, strict: true })) continue;
+        e.last = now;
+        const days = Math.floor((now - e.since) / 86400000);
+        const what = [r.machineId, r.machineName].filter(Boolean).join(' ');
+        const label = r.status === 'รออนุมัติ' ? 'รอประเมินความเสี่ยง' : r.status;
+        out.push({ type: 'stale', reqId: String(r.id), aud: aud, strict: true,
+          title: r.id + ' ค้างเกิน ' + (days >= 1 ? days + ' วัน' : '1 วัน'),
+          text: what + ' · สถานะ "' + label + '" ยังไม่เปลี่ยน · รอ ' + aud.who + ' ดำเนินการ' });
+      }
+      save(STALE_KEY, keep);
+      if (out.length) {
+        push(out);
+        try {
+          if (document.hidden && window.Notification && Notification.permission === 'granted' && navigator.serviceWorker) {
+            navigator.serviceWorker.ready.then(reg => reg.showNotification(out.length === 1 ? out[0].title : 'มีงานค้างเกิน 1 วัน ' + out.length + ' รายการ', { body: out[0].text, tag: 'mifs-stale' })).catch(() => {});
+          }
+        } catch (x) {}
+      }
+    } catch (x) {}
+  }
+
   function push(events) {
     events = (events || []).filter(forMe);
     if (!events.length) return;
@@ -160,6 +224,7 @@
       save(SNAP_KEY, cur);
       if (!prev) return;                                       // first run on this device: just remember
       push(diff(prev, cur, db));
+      window.__lastDb = db; checkStale(db);
     },
     // Change made on this device: remember it, do not notify.
     // The changes are also handed to Push so people with the page closed get a phone/PC notification.
@@ -168,10 +233,11 @@
       if (!prev) return;
       const cur = snapshotOf(db);
       save(SNAP_KEY, cur);
+      window.__lastDb = db;
       if (window.Push) { try { const ev = diff(prev, cur, db); if (ev.length) window.Push.queue(ev); } catch (e) {} }
     },
     // Same as silent() but for data that is NOT an own change (union merge): remember only.
-    quiet(db) { if (load(SNAP_KEY, null)) save(SNAP_KEY, snapshotOf(db)); },
+    quiet(db) { window.__lastDb = db; if (load(SNAP_KEY, null)) save(SNAP_KEY, snapshotOf(db)); },
 
     // Registrations waiting for approval (shown to administrators only).
     onUsers(oldUsers, newUsers) {
@@ -187,6 +253,9 @@
     clear() { list = []; emit(); },
   };
   window.Notify = Notify;
+  setTimeout(() => { if (window.__lastDb) checkStale(window.__lastDb); }, 20000);
+  setInterval(() => { if (window.__lastDb) checkStale(window.__lastDb); }, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && window.__lastDb) checkStale(window.__lastDb); });
   updateTitle();
 
   // ---------------------------------------------------------------- UI
@@ -197,7 +266,7 @@
     if (s < 86400) return Math.round(s / 3600) + ' ชั่วโมงที่แล้ว';
     return new Date(ts).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   };
-  const ICON = { new: ['plus', '#38e0ff'], status: ['history', '#ffd580'], assign: ['user', '#8ad6ff'], approve: ['check', '#34e3a5'], reject: ['close', '#ff7a8a'], record: ['wrench', '#c7a6ff'], user: ['user', '#ffd580'] };
+  const ICON = { new: ['plus', '#38e0ff'], status: ['history', '#ffd580'], assign: ['user', '#8ad6ff'], approve: ['check', '#34e3a5'], reject: ['close', '#ff7a8a'], record: ['wrench', '#c7a6ff'], user: ['user', '#ffd580'], stale: ['history', '#ff9f43'] };
 
   function NotificationBell({ onNav }) {
     const [items, setItems] = React.useState(() => Notify.list());
