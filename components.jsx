@@ -284,7 +284,7 @@ const nowTime = () => {
 const fmtDate = (s) => s ? new Date(s).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-';
 const daysBetween = (a, b) => Math.round((new Date(a) - new Date(b)) / 86400000);
 
-const AREAS = ['PRP','PRC','PRB','UHT','WH','Eng','Env','Saf','QA','QC','RD','HR','Office'];
+const AREAS = ['PRP','PRC','PRB','UHT','WH','Eng','Env','Saf','QA','QC','QC Line','QC Lab micro','QC WH','RD','HR','Office','จัดซื้อ/ขนส่ง'];
 
 // ---------- Image utilities ----------
 // Resize an image File to a max dimension, returning a JPEG data URL (~80% quality)
