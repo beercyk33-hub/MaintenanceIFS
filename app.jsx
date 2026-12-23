@@ -25,9 +25,9 @@ function deptAreas(dept) {
   const d = String(dept || '').toLowerCase().replace(/\s+/g, '');
   if (!d) return null;
   if (/ผลิต|production|prp|prc|prb|uht|(^|[^a-z])pd([^a-z]|$)/.test(d)) return ['PRP', 'PRC', 'PRB', 'UHT'];
-  if (/จัดซื้อ|purchas|(^|[^a-z])pur([^a-z]|$)/.test(d)) return ['OFFICE', 'Office'];
+  if (/จัดซื้อ|purchas|(^|[^a-z])pur([^a-z]|$)/.test(d)) return ['OFFICE', 'Office', 'จัดซื้อ/ขนส่ง'];
   if (/wh|คลัง|warehouse/.test(d)) return ['WH'];
-  if (/qa|qc|คุณภาพ|quality/.test(d)) return ['QC', 'QA'];
+  if (/qa|qc|คุณภาพ|quality/.test(d)) return ['QC', 'QA', 'QC Line', 'QC Lab micro', 'QC WH'];
   if (/hr|บุคคล/.test(d)) return ['HR'];
   if (/r&d|rnd|rd|วิจัย/.test(d)) return ['RD'];
   if (/acc|บัญชี|account/.test(d)) return ['ACC'];
