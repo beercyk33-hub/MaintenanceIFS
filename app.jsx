@@ -81,12 +81,12 @@ const NAV = [
   { key: 'qa-approve',   label: 'อนุมัติซ่อม',        icon: 'check',    roles: ['QA', 'Admin'] },
   { key: 'verify',       label: 'ทวนสอบงานซ่อม',      icon: 'check',    users: ['tech1'] },
   { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true },
-  { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar'  },
+  { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar', hideFor: ['pd_manager'] },
   { key: 'history',      label: 'ประวัติเครื่องจักร', icon: 'history'   },
   { key: 'reports',      label: 'รายงาน & สถิติ',     icon: 'chart'     },
-  { key: 'iot',          label: 'เซ็นเซอร์ IoT',       icon: 'bolt'      },
+  { key: 'iot',          label: 'เซ็นเซอร์ IoT',       icon: 'bolt', hideFor: ['pd_manager'] },
   { key: 'settings',     label: 'ตั้งค่าความเป็นส่วนตัว', icon: 'user'   },
-  { key: 'admin',        label: 'ส่วนผู้ดูแลระบบ',    icon: 'shield'    },
+  { key: 'admin',        label: 'ส่วนผู้ดูแลระบบ',    icon: 'shield', hideFor: ['pd_manager'] },
 ];
 
 const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarCollapsed, currentUser, onUserClick }) => (
@@ -170,7 +170,7 @@ const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false, c
     <aside className={'glass rounded-3xl p-3 sidebar-mobile ' + (mobileOpen ? 'open' : '')}
            style={{ width: collapsed ? '70px' : '240px', position: 'sticky', top: 16, alignSelf: 'flex-start', transition: 'width 0.25s ease', overflow: 'hidden' }}>
       <nav className="flex flex-col gap-1">
-        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.engOnly || window.__engAdmin) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && (!n.users || (currentUser && n.users.includes(String(currentUser.username || '').toLowerCase()))) && (!n.reviewer || (currentUser && window.isReviewer && window.isReviewer(currentUser))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
+        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin')) && (!n.engOnly || window.__engAdmin) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && (!n.users || (currentUser && n.users.includes(String(currentUser.username || '').toLowerCase()))) && !(n.hideFor && currentUser && n.hideFor.includes(String(currentUser.username || '').toLowerCase())) && (!n.reviewer || (currentUser && window.isReviewer && window.isReviewer(currentUser))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
           <div key={n.key}
                className={'nav-link ' + (route === n.key ? 'active' : '')}
                onClick={() => { onNav(n.key); onCloseMobile(); }}
@@ -427,7 +427,8 @@ function App() {
   const techAr = route === 'pm' ? techAreasOf(currentUser, db) : null;
   const pmProps = techAr ? { ...props, db: scopeDb(db, techAr) } : props;
   let page = null;
-  switch (techBlocked ? 'mywork' : repBlocked ? 'repair-new' : route) {
+  const navHidden = !!currentUser && NAV.some(n => n.key === route && n.hideFor && n.hideFor.includes(String(currentUser.username || '').toLowerCase()));
+  switch (techBlocked ? 'mywork' : repBlocked ? 'repair-new' : navHidden ? 'dashboard' : route) {
     case 'dashboard':    page = <window.PageDashboard {...props} />; break;
     case 'machines':     page = <window.PageMachines {...props} />; break;
     case 'repair-new':   page = <window.PageRepairRequest {...props} />; break;
