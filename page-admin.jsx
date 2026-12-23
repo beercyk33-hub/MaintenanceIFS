@@ -99,7 +99,7 @@ window.AreaOwners = (() => {
   };
   load();
   setInterval(load, 60000);
-  return { load, get, set, subscribe: (f) => { subs.add(f); return () => subs.delete(f); } };
+  return { load, get, set, all: () => map, subscribe: (f) => { subs.add(f); return () => subs.delete(f); } };
 })();
 
 function AdminAreaOwners({ db }) {
