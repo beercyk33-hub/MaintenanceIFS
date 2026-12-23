@@ -68,6 +68,13 @@ function PageRepairRequest({ db, setDb, nav }) {
     const me = (meDb && meDb.name) || (window.__currentUser && window.__currentUser.name);
     if (me && !form.reporter && writerList.includes(me)) setForm(f => (f.reporter ? f : { ...f, reporter: me }));
   }, [writerList.join('|')]);
+  // หน่วยงาน/แผนกผู้แจ้ง: ใส่ตามแผนกของผู้เขียนที่เลือกอัตโนมัติ
+  React.useEffect(() => {
+    const u = form.reporter ? (db.users || []).find(x => x && String(x.name || '').replace(/\s+/g, '') === String(form.reporter).replace(/\s+/g, '')) : null;
+    let d = u && u.department ? String(u.department) : '';
+    if (/จัดซื้อ/.test(d)) d = 'ฝ่ายจัดซื้อ/ขนส่ง';
+    if (d) setForm(f => (f.department === d ? f : { ...f, department: d }));
+  }, [form.reporter]);
   const otherUsers = allUsers.filter(u => !ownerOptions.includes(u));
   const ownerChosen = null;
 
