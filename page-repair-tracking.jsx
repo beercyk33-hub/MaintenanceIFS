@@ -158,6 +158,26 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     toast('success', 'ปิดงานเรียบร้อย');
   };
 
+  // ชื่อการ์ดที่แสดง + ข้อมูล "กำลังรออะไร" สำหรับงานที่อยู่ระหว่างดำเนินการ
+  window.__trkLabel = (k) => (k === 'กำลังดำเนินการ' ? 'อยู่ระหว่างดำเนินการ' : window.statusLabel(k));
+  const waitInfo = (r) => {
+    const items = [];
+    const meths = Array.isArray(r.techMethods) ? r.techMethods : [];
+    if (r.contractStatus) items.push({ c: '#c28bff', t: 'ผู้รับเหมา: ' + r.contractStatus });
+    if (r.workStatus) items.push({ c: '#6cb8ff', t: 'ช่าง: ' + r.workStatus });
+    if (r.status === 'รออะไหล่' && r.workStatus !== 'รอของ') items.push({ c: '#ff9e4b', t: 'รอของ / อะไหล่' });
+    if (!items.length) items.push({ c: '#34e3a5', t: meths.includes('ส่งภายนอก') ? 'ส่งซ่อมภายนอก' : 'ช่างกำลังซ่อม' });
+    let eta = '';
+    if (r.eta) { const d = Math.round((new Date(String(r.eta).slice(0, 10) + 'T00:00:00') - new Date(new Date().toDateString())) / 86400000); if (!isNaN(d)) eta = 'คาดเสร็จ ' + String(r.eta).slice(0, 10) + (d < 0 ? ' (เกิน ' + (-d) + ' วัน)' : d === 0 ? ' (วันนี้)' : ' (อีก ' + d + ' วัน)'); }
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        {items.map((x, i) => (<span key={i} style={{ color: x.c, fontWeight: 700, fontSize: '0.8rem' }}>● {x.t}</span>))}
+        {eta && <span style={{ fontSize: '0.72rem', color: 'var(--ink-faint)' }}>{eta}</span>}
+      </div>
+    );
+  };
+  const showWait = selectedStatus === 'กำลังดำเนินการ' || selectedStatus === 'รออะไหล่';
+
   // === Drill-down view: list for one status ===
   if (selectedStatus) {
     const def = STATUSES.find(s => s.key === selectedStatus) || STATUSES[0];
@@ -191,7 +211,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                 <Icon name={def.icon} size={18} />
               </div>
               <div className="min-w-0">
-                <div className="h3 truncate">งานสถานะ "{window.statusLabel(def.key)}"</div>
+                <div className="h3 truncate">งานสถานะ "{window.__trkLabel(def.key)}"</div>
                 <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>{list.length} รายการ</div>
               </div>
             </div>
@@ -221,6 +241,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                     <th>ความเร่งด่วน</th>
                     <th>อนุมัติ</th>
                     <th>ผู้รับผิดชอบ</th>
+                    {showWait && <th>กำลังรออะไร</th>}
                     <th style={{ width: 180 }}></th>
                   </tr></thead>
                   <tbody>
@@ -253,6 +274,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                         <td><StatusTag value={r.urgency} colorMap={URGENCY_COLORS} /></td>
                         <td>{window.ApprovalDots ? <window.ApprovalDots request={r} /> : null}</td>
                         <td>{r.assignee || <span style={{ color: 'var(--ink-faint)' }}>—</span>}</td>
+                        {showWait && <td>{waitInfo(r)}</td>}
                         <td>
                           <div className="flex gap-1 justify-end">
                             <button className="btn btn-ghost btn-sm" title="รายละเอียด" onClick={() => setDetail(r)}>
@@ -374,7 +396,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                   </div>
                   <div style={{ fontSize: '2rem', fontWeight: 800, color: s.accent, lineHeight: 1 }}>{n}</div>
                 </div>
-                <div style={{ fontWeight: 700, fontSize: '0.98rem', marginTop: 10 }}>{window.statusLabel(s.key)}</div>
+                <div style={{ fontWeight: 700, fontSize: '0.98rem', marginTop: 10 }}>{window.__trkLabel(s.key)}</div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--ink-dim)', marginTop: 4, lineHeight: 1.4 }}>{s.desc}</div>
                 <div className="flex items-center gap-1 mt-3" style={{ fontSize: '0.74rem', color: s.accent, fontWeight: 600 }}>
                   ดูรายการ <Icon name="arrow-right" size={12} />
