@@ -308,7 +308,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                    </button>
                  </>
                }>
-          {detail && <RepairDetail r={liveOf(detail)} db={db} />}
+          {detail && <RepairDetail r={liveOf(detail)} db={db} setDb={setDb} currentUser={currentUser} />}
         </Modal>
 
         {formSheet && window.RepairFormSheet && (
@@ -424,7 +424,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                  </button>
                </>
              }>
-        {detail && <RepairDetail r={liveOf(detail)} db={db} />}
+        {detail && <RepairDetail r={liveOf(detail)} db={db} setDb={setDb} currentUser={currentUser} />}
       </Modal>
 
       {formSheet && window.RepairFormSheet && (
@@ -447,8 +447,84 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   );
 }
 
-function RepairDetail({ r, db }) {
+// แก้ไขข้อมูลการซ่อม (ช่างเจ้าของงาน / แอดมิน) — กดแก้ไข → ปรับค่า → กดบันทึก
+function RepairHistoryItem({ h, canEdit, setDb }) {
+  const [edit, setEdit] = React.useState(false);
+  const [f, setF] = React.useState({});
+  const AFTER = ['ใช้งานได้', 'ต้องติดตาม', 'ต้องหยุดเครื่อง'];
+  const KEYS = ['startDate', 'endDate', 'startTime', 'endTime', 'cause', 'solution', 'parts', 'cost', 'detail', 'testResult', 'prevention', 'afterStatus'];
+  const open = () => { const o = {}; KEYS.forEach(k => { o[k] = h[k] == null ? '' : h[k]; }); if (!o.afterStatus) o.afterStatus = 'ใช้งานได้'; setF(o); setEdit(true); };
+  const note = (icon, title) => { try { window.Swal.fire({ toast: true, position: 'top-end', icon: icon, title: title, showConfirmButton: false, timer: 2200 }); } catch (e) {} };
+  const save = () => {
+    if (!f.startDate || !f.endDate) { note('warning', 'กรุณาระบุวันที่เริ่มและวันที่เสร็จ'); return; }
+    if (String(f.endDate) < String(f.startDate)) { note('warning', 'วันที่เสร็จต้องไม่ก่อนวันที่เริ่ม'); return; }
+    const patch = {}; KEYS.forEach(k => { patch[k] = f[k]; });
+    setDb(prev => ({ ...prev, repairHistory: (prev.repairHistory || []).map(x => x.id === h.id ? { ...x, ...patch } : x) }));
+    setEdit(false);
+    note('success', 'บันทึกการแก้ไขข้อมูลการซ่อมแล้ว');
+  };
+  const fld = (label, k, type, wide) => (
+    <label style={{ display: 'block', gridColumn: wide ? '1/-1' : undefined }}>
+      <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 3 }}>{label}</div>
+      {type === 'area'
+        ? <textarea className="input" rows={2} value={f[k] || ''} onChange={e => setF(o => ({ ...o, [k]: e.target.value }))} />
+        : <input className="input" type={type || 'text'} value={f[k] || ''} onChange={e => setF(o => ({ ...o, [k]: e.target.value }))} />}
+    </label>
+  );
+  if (edit) {
+    return (
+      <div className="glass-soft rounded-xl p-3">
+        <div className="font-semibold mb-2">แก้ไขข้อมูลการซ่อม · โดย {h.technician}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+          {fld('วันที่เริ่ม', 'startDate', 'date')}
+          {fld('เวลาเริ่ม', 'startTime', 'time')}
+          {fld('วันที่เสร็จ', 'endDate', 'date')}
+          {fld('เวลาเสร็จ', 'endTime', 'time')}
+          {fld('สาเหตุ', 'cause', 'area', true)}
+          {fld('วิธีแก้', 'solution', 'area', true)}
+          {fld('อะไหล่ที่ใช้', 'parts', 'text')}
+          {fld('ค่าใช้จ่าย (บาท)', 'cost', 'number')}
+          {fld('รายละเอียด', 'detail', 'area', true)}
+          {fld('ผลการทดสอบหลังซ่อม', 'testResult', 'area', true)}
+          {fld('การป้องกันไม่ให้เกิดซ้ำ', 'prevention', 'area', true)}
+          <label style={{ display: 'block' }}>
+            <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', fontWeight: 600, marginBottom: 3 }}>สถานะหลังซ่อม</div>
+            <select className="select" value={f.afterStatus} onChange={e => setF(o => ({ ...o, afterStatus: e.target.value }))}>
+              {AFTER.map(x => <option key={x}>{x}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="flex gap-2 mt-3">
+          <button className="btn btn-primary" onClick={save}><Icon name="check" size={14} /> บันทึก</button>
+          <button className="btn btn-ghost" onClick={() => setEdit(false)}>ยกเลิก</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="glass-soft rounded-xl p-3">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="font-semibold">{fmtDate(h.startDate)} – {fmtDate(h.endDate)}</div>
+        <div className="flex items-center gap-2">
+          <StatusTag value={h.afterStatus} />
+          {canEdit && <button className="btn btn-ghost btn-sm" onClick={open}><Icon name="edit" size={13} /> แก้ไข</button>}
+        </div>
+      </div>
+      <div style={{ fontSize: '0.85rem', color: 'var(--ink-dim)', marginTop: 4 }}>
+        <b>วิธีแก้:</b> {h.solution || '-'} · <b>อะไหล่:</b> {h.parts || '-'} · <b>ค่าใช้จ่าย:</b> {Number(h.cost || 0).toLocaleString()} บาท
+      </div>
+      <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)', marginTop: 4 }}>โดย: {h.technician}</div>
+      {h.photos && h.photos.length > 0 && (
+        <div className="mt-2"><PhotoGallery photos={h.photos} thumb={64} /></div>
+      )}
+    </div>
+  );
+}
+
+function RepairDetail({ r, db, setDb, currentUser }) {
   const history = db.repairHistory.filter(h => h.requestId === r.id);
+  const fw = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ)\s*/, '').split(/\s+/)[0];
+  const canEditHist = (h) => !!setDb && !!currentUser && (currentUser.role === 'Admin' || (currentUser.role === 'Maintenance' && !!fw(currentUser.name) && fw(currentUser.name) === fw(h.technician)));
   const machineHistory = db.repairRequests.filter(x => x.machineId === r.machineId && x.id !== r.id).slice(0, 5);
   return (
     <div className="flex flex-col gap-4">
@@ -537,21 +613,7 @@ function RepairDetail({ r, db }) {
         <div>
           <div className="h3 mb-2 flex items-center gap-2"><Icon name="history" size={16} /> ประวัติการซ่อมของใบงานนี้</div>
           <div className="flex flex-col gap-2">
-            {history.map(h => (
-              <div key={h.id} className="glass-soft rounded-xl p-3">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="font-semibold">{fmtDate(h.startDate)} – {fmtDate(h.endDate)}</div>
-                  <StatusTag value={h.afterStatus} />
-                </div>
-                <div style={{ fontSize: '0.85rem', color: 'var(--ink-dim)', marginTop: 4 }}>
-                  <b>วิธีแก้:</b> {h.solution || '-'} · <b>อะไหล่:</b> {h.parts || '-'} · <b>ค่าใช้จ่าย:</b> {Number(h.cost || 0).toLocaleString()} บาท
-                </div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)', marginTop: 4 }}>โดย: {h.technician}</div>
-                {h.photos && h.photos.length > 0 && (
-                  <div className="mt-2"><PhotoGallery photos={h.photos} thumb={64} /></div>
-                )}
-              </div>
-            ))}
+            {history.map(h => <RepairHistoryItem key={h.id} h={h} setDb={setDb} canEdit={canEditHist(h)} />)}
           </div>
         </div>
       )}
