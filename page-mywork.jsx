@@ -151,7 +151,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
       <div style={{ fontSize: '1.6rem', color: 'var(--ink-faint)' }}>›</div>
     </button>
   );
-  const TITLES = { all: 'งานที่ต้องทำตอนนี้', repair: 'ใบแจ้งซ่อมทั้งหมดของฉัน', pm: 'งาน PM', assess: 'ต้องประเมิน / แก้ไข', accept: 'อนุมัติแล้ว รอรับงาน', doing: 'กำลังซ่อม / รออะไหล่', 'w:site': 'รอผู้รับเหมาดูหน้างาน', 'w:quote': 'รอใบเสนอราคา', 'w:po': 'รอเปิด PO', 'w:goods': 'รอส่งของ', 'w:contractor': 'รอผู้รับเหมาเข้ามาดำเนินการ', due: 'ใบแจ้งซ่อมใกล้ถึงกำหนด / เกินกำหนด' };
+  const TITLES = { all: 'งานที่ต้องทำตอนนี้', repair: 'ใบแจ้งซ่อมทั้งหมดของฉัน', pm: 'งาน PM', assess: 'ต้องประเมิน / แก้ไข', accept: 'อนุมัติแล้ว รอรับงาน', doing: 'อยู่ระหว่างดำเนินการ / รออะไหล่', 'w:site': 'รอผู้รับเหมาดูหน้างาน', 'w:quote': 'รอใบเสนอราคา', 'w:po': 'รอเปิด PO', 'w:goods': 'รอส่งของ', 'w:contractor': 'รอผู้รับเหมาเข้ามาดำเนินการ', due: 'ใบแจ้งซ่อมใกล้ถึงกำหนด / เกินกำหนด' };
 
   // ---------- หน้าทำงานเต็มของใบงานหนึ่งใบ ----------
   if (work) {
@@ -214,7 +214,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
             <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
               {tile('ต้องประเมิน / แก้ไข', assess.length, '#8ad6ff', () => setTab('assess'), 'ใบแจ้งซ่อมใหม่ที่มอบหมายให้')}
               {tile('รอรับงาน', accept.length, '#ffd580', () => setTab('accept'), 'อนุมัติแล้ว พร้อมซ่อม')}
-              {tile('กำลังซ่อม', doing.length + parts.length, '#6cb8ff', () => setTab('doing'), 'รวมรออะไหล่ ' + parts.length)}
+              {tile('อยู่ระหว่างดำเนินการ', doing.length + parts.length, '#6cb8ff', () => setTab('doing'), 'รวมรออะไหล่ ' + parts.length)}
               {tile('PM ถึง/เกินกำหนด', pmOver.length + pmDue.length, '#34e3a5', () => setTab('pm'), 'เกินกำหนด ' + pmOver.length)}
               {tile('ใบแจ้งซ่อมใกล้ถึงกำหนด', dueSoon.length + dueOver.length, '#ff7a8a', () => setTab('due'), 'เกินกำหนด ' + dueOver.length + ' · ภายใน 3 วัน ' + dueSoon.length)}
             </div>
