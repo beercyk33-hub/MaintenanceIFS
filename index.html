@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <script>try{if(localStorage.getItem('mifs.theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}</script>
 <title>Maintenance IFS</title>
-<link rel="icon" type="image/png" href="assets/logo.png?v=20261224n" />
+<link rel="icon" type="image/png" href="assets/logo.png?v=20261224o" />
 
 <!-- Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -542,6 +542,32 @@
     -webkit-background-clip: text !important; background-clip: text !important;
   }
 
+  /* สีตัวอักษรอ่อน (pastel) ที่ตั้งไว้ในโค้ดสำหรับพื้นมืด → ใช้สีเข้มขึ้นในโหมดไลท์ */
+  html[data-theme="light"] [style*="color: rgb(138, 214, 255)"] { color: hsl(201, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 216, 107)"] { color: hsl(44, 100%, 27%) !important; }
+  html[data-theme="light"] [style*="color: rgb(56, 224, 255)"] { color: hsl(189, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 178, 74)"] { color: hsl(34, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(194, 139, 255)"] { color: hsl(268, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 192, 75)"] { color: hsl(39, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(108, 184, 255)"] { color: hsl(209, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(52, 227, 165)"] { color: hsl(159, 76%, 29%) !important; }
+  html[data-theme="light"] [style*="color: rgb(125, 216, 125)"] { color: hsl(120, 55%, 29%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 158, 199)"] { color: hsl(335, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 213, 128)"] { color: hsl(40, 100%, 27%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 122, 138)"] { color: hsl(353, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(159, 179, 255)"] { color: hsl(228, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(180, 140, 255)"] { color: hsl(261, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 158, 75)"] { color: hsl(28, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(199, 166, 255)"] { color: hsl(262, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(138, 242, 200)"] { color: hsl(156, 80%, 29%) !important; }
+  html[data-theme="light"] [style*="color: rgb(168, 210, 255)"] { color: hsl(211, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 161, 179)"] { color: hsl(349, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(108, 140, 255)"] { color: hsl(227, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 138, 74)"] { color: hsl(21, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 128, 128)"] { color: hsl(0, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(255, 90, 122)"] { color: hsl(348, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(28, 201, 255)"] { color: hsl(194, 100%, 32%) !important; }
+
   /* Subtle entrance animation */
   .fade-in { animation: fadeUp 0.4s ease; }
   @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
@@ -582,29 +608,29 @@
 
 <!-- App scripts (load in order; components first, then pages, then main app)
      Bump ?v= whenever any JS/asset changes so browsers fetch fresh files. -->
-<script src="machines-seed.js?v=20261224n"></script>
-<script src="api.js?v=20261224n"></script>
-<script src="iot-manager.js?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="components.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="iot-strip.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-dashboard.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-machines.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-repair-request.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-auth.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-approval.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-repair-tracking.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-repair-form.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-repair-record.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-pm.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-machine-history.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-reports.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-admin.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-iot.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-assign.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="page-myjobs.jsx?v=20261224n"></script>
-    <script type="text/babel" data-presets="react" src="page-mywork.jsx?v=20261224n"></script>
-<script src="push.js?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="notifications.jsx?v=20261224n"></script>
-<script type="text/babel" data-presets="react" src="app.jsx?v=20261224n"></script>
+<script src="machines-seed.js?v=20261224o"></script>
+<script src="api.js?v=20261224o"></script>
+<script src="iot-manager.js?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="components.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="iot-strip.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-dashboard.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-machines.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-repair-request.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-auth.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-approval.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-repair-tracking.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-repair-form.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-repair-record.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-pm.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-machine-history.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-reports.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-admin.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-iot.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-assign.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="page-myjobs.jsx?v=20261224o"></script>
+    <script type="text/babel" data-presets="react" src="page-mywork.jsx?v=20261224o"></script>
+<script src="push.js?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="notifications.jsx?v=20261224o"></script>
+<script type="text/babel" data-presets="react" src="app.jsx?v=20261224o"></script>
 </body>
 </html>
