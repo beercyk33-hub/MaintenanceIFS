@@ -516,7 +516,7 @@ function RepairHistoryItem({ h, canEdit, setDb, latest }) {
           {fld('วันที่เสร็จ', 'endDate', 'date')}
           {fld('เวลาเสร็จ', 'endTime', 'time')}
           {fld('สาเหตุ', 'cause', 'area', true)}
-          {fld('วิธีแก้', 'solution', 'area', true)}
+          {fld('วิธีการแก้ไข', 'solution', 'area', true)}
           {fld('อะไหล่ที่ใช้', 'parts', 'text')}
           {fld('ค่าใช้จ่าย (บาท)', 'cost', 'number')}
           {fld('รายละเอียด', 'detail', 'area', true)}
@@ -546,7 +546,7 @@ function RepairHistoryItem({ h, canEdit, setDb, latest }) {
         </div>
       </div>
       <div style={{ fontSize: '0.85rem', color: 'var(--ink-dim)', marginTop: 4 }}>
-        <b>วิธีแก้:</b> {h.solution || '-'} · <b>อะไหล่:</b> {h.parts || '-'} · <b>ค่าใช้จ่าย:</b> {Number(h.cost || 0).toLocaleString()} บาท
+        <b>วิธีการแก้ไข:</b> {h.solution || '-'} · <b>อะไหล่:</b> {h.parts || '-'} · <b>ค่าใช้จ่าย:</b> {Number(h.cost || 0).toLocaleString()} บาท
       </div>
       <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)', marginTop: 4 }}>โดย: {h.technician}</div>
       {h.photos && h.photos.length > 0 && (
