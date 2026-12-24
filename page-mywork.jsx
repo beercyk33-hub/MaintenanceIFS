@@ -55,6 +55,17 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
   const pmLater = pmSorted.filter(p => p.st !== 'เกินกำหนด' && p.st !== 'ถึงกำหนด');
   const pmDone = (db.pmRecords || []).filter(x => x && same(x.doneBy, me)).slice(0, 8);
 
+  // ใบแจ้งซ่อมที่อยู่ระหว่างดำเนินการ แยกตามสถานะที่ช่างอัพเดท (รอผู้รับเหมา / ใบเสนอราคา / PO / ของ)
+  const liveReqs = reqs.filter(r => r.status === 'กำลังดำเนินการ' || r.status === 'รออะไหล่');
+  const isOut = (r) => Array.isArray(r.techMethods) && r.techMethods.includes('ส่งภายนอก');
+  const WAIT = [
+    { key: 'site', label: 'รอผู้รับเหมาดูหน้างาน', color: '#8ad6ff', test: r => isOut(r) && r.contractStatus === 'นัดดูหน้างาน' },
+    { key: 'quote', label: 'รอใบเสนอราคา', color: '#ffd580', test: r => r.workStatus === 'รอใบเสนอราคา' || (isOut(r) && r.contractStatus === 'รอใบเสนอราคา') },
+    { key: 'po', label: 'รอเปิด PO', color: '#c7a6ff', test: r => r.workStatus === 'รอเปิด PO' || (isOut(r) && r.contractStatus === 'รอเปิด PO') },
+    { key: 'goods', label: 'รอส่งของ', color: '#ff9e4b', test: r => r.workStatus === 'รอของ' || r.status === 'รออะไหล่' },
+    { key: 'contractor', label: 'รอผู้รับเหมาเข้ามาดำเนินการ', color: '#6cb8ff', test: r => isOut(r) && r.contractStatus === 'รอเข้ามาดำเนินการ' },
+  ];
+  const waitOf = (key) => { const w = WAIT.find(x => x.key === key); return w ? liveReqs.filter(w.test).sort(byUrgent) : []; };
   const nowRepairs = [...assess, ...accept, ...doing];
   const nowPm = [...pmOver, ...pmDue];
 
@@ -135,7 +146,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
       <div style={{ fontSize: '1.6rem', color: 'var(--ink-faint)' }}>›</div>
     </button>
   );
-  const TITLES = { all: 'งานที่ต้องทำตอนนี้', repair: 'ใบแจ้งซ่อมทั้งหมดของฉัน', pm: 'งาน PM', assess: 'ต้องประเมิน / แก้ไข', accept: 'อนุมัติแล้ว รอรับงาน', doing: 'กำลังซ่อม / รออะไหล่' };
+  const TITLES = { all: 'งานที่ต้องทำตอนนี้', repair: 'ใบแจ้งซ่อมทั้งหมดของฉัน', pm: 'งาน PM', assess: 'ต้องประเมิน / แก้ไข', accept: 'อนุมัติแล้ว รอรับงาน', doing: 'กำลังซ่อม / รออะไหล่', 'w:site': 'รอผู้รับเหมาดูหน้างาน', 'w:quote': 'รอใบเสนอราคา', 'w:po': 'รอเปิด PO', 'w:goods': 'รอส่งของ', 'w:contractor': 'รอผู้รับเหมาเข้ามาดำเนินการ' };
 
   // ---------- หน้าทำงานเต็มของใบงานหนึ่งใบ ----------
   if (work) {
@@ -201,6 +212,10 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
               {tile('กำลังซ่อม', doing.length + parts.length, '#6cb8ff', () => setTab('doing'), 'รวมรออะไหล่ ' + parts.length)}
               {tile('PM ถึง/เกินกำหนด', pmOver.length + pmDue.length, '#34e3a5', () => setTab('pm'), 'เกินกำหนด ' + pmOver.length)}
             </div>
+            <div style={{ fontWeight: 700, marginTop: 4 }}>ใบแจ้งซ่อมระหว่างดำเนินการ <span style={{ fontWeight: 400, fontSize: '0.8rem', color: 'var(--ink-faint)' }}>(แยกตามสถานะที่ช่างอัพเดท)</span></div>
+            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+              {WAIT.map(w => <React.Fragment key={w.key}>{tile(w.label, waitOf(w.key).length, w.color, () => setTab('w:' + w.key))}</React.Fragment>)}
+            </div>
             <div className="flex flex-col gap-2">
               {tabBtn('all', 'งานของฉัน', nowRepairs.length + nowPm.length, 'งานที่ต้องทำตอนนี้ (ใบแจ้งซ่อม + PM)')}
               {tabBtn('repair', 'ใบแจ้งซ่อม', reqs.filter(r => r.status !== 'ซ่อมเสร็จ' && r.status !== 'ยกเลิก').length, 'ใบแจ้งซ่อมที่ได้รับมอบหมาย แยกตามสถานะ')}
@@ -218,6 +233,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
       )}
 
       {me && tab === 'assess' && group('ต้องประเมิน / แก้ไข', assess, repairRow, 'ไม่มีงานรอประเมิน')}
+      {me && tab && tab.indexOf('w:') === 0 && group(TITLES[tab], waitOf(tab.slice(2)), repairRow, 'ไม่มีงานในสถานะนี้')}
       {me && tab === 'accept' && group('อนุมัติแล้ว รอรับงาน', accept, repairRow, 'ไม่มีงานรอรับ')}
       {me && tab === 'doing' && (
         <>
@@ -280,7 +296,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
                  )}
                </>
              ) : null}>
-        {dReq && (typeof RepairDetail === 'function' ? <RepairDetail r={dReq} db={db} /> : (
+        {dReq && (typeof RepairDetail === 'function' ? <RepairDetail r={dReq} db={db} setDb={setDb} currentUser={currentUser} /> : (
           <div className="flex flex-col gap-2">
             <F label="อาการเสีย">{dReq.symptom}</F>
             <F label="พื้นที่">{dReq.area}</F>
