@@ -19,8 +19,8 @@ function PageMyJobs({ db, setDb, nav, currentUser, requestLogin, onlyId, asName 
   const [saving, setSaving] = React.useState(false);
 
   const METHODS = ['ในพื้นที่', 'Workshop', 'ส่งภายนอก', 'เปลี่ยน Part', 'ปรับแต่ง', 'Modify'];
-  const WSTAT = ['ประเมินหน้างาน', 'รอใบเสนอราคา', 'รอของ'];
-  const CSTAT = ['นัดดูหน้างาน', 'รอใบเสนอราคา', 'รอเข้ามาดำเนินการ'];   // สถานะเมื่อซ่อมโดยช่างภายนอก
+  const WSTAT = ['ประเมินหน้างาน', 'รอใบเสนอราคา', 'รอเปิด PO', 'รอของ'];
+  const CSTAT = ['นัดดูหน้างาน', 'รอใบเสนอราคา', 'รอเปิด PO', 'รอเข้ามาดำเนินการ'];   // สถานะเมื่อซ่อมโดยช่างภายนอก
   const SELF_METHODS = METHODS.filter(m => m !== 'ส่งภายนอก');
   const DECISIONS = ['ซ่อมได้', 'ควรสั่งซื้อใหม่'];
   const AFTER = ['ใช้งานได้', 'ต้องติดตาม', 'ต้องหยุดเครื่อง'];
