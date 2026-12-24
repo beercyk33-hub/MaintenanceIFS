@@ -82,7 +82,7 @@
           // แจ้งผ่านเหตุการณ์ "มอบหมายงาน" / "Safety อนุมัติ" แล้ว ไม่แจ้งซ้ำ
         } else if (c.s === 'รอตรวจรับงาน') {
           ev.push({ type: 'status', reqId: id, st: c.s, aud: { roles: ['Admin', 'QA', 'Safety'], names: c.a ? [c.a] : [], areas: [r.area] }, title: id + ' ซ่อมเสร็จ รอตรวจรับงาน',
-            text: what + ' · ช่างซ่อมเสร็จแล้ว รอผู้แจ้งซ่อม / QA / Safety ตรวจรับงาน' });
+            text: what + ' · ช่างซ่อมเสร็จแล้ว รอเจ้าของพื้นที่ / QA / Safety / ผจก.ซ่อมบำรุง ตรวจรับงาน แล้วจึงถึง COO' });
         } else if (p.s === 'รอตรวจรับงาน' && c.s === 'กำลังดำเนินการ') {
           ev.push({ type: 'status', reqId: id, st: c.s, aud: { roles: ['Admin'], names: c.a ? [c.a] : [], areas: [r.area] }, title: id + ' ตรวจรับไม่ผ่าน',
             text: what + ' · ตรวจรับไม่ผ่าน กรุณาแก้ไขแล้วปิดงานใหม่' });
@@ -105,10 +105,11 @@
       for (const k of Object.keys(APPR)) {
         if (p.ap[k] !== c.ap[k] && (c.ap[k] === 'approved' || c.ap[k] === 'rejected')) {
           const ok = c.ap[k] === 'approved';
+          const both = c.ap.qaRisk === 'approved' && c.ap.safety === 'approved';
           ev.push({ type: ok ? 'approve' : 'reject', reqId: id, k,
-            aud: (!ok || !NEXT[k]) ? { names: [c.a] } : { roles: ['Safety'] },
+            aud: !ok ? { names: [c.a] } : (both ? { roles: ['COO'] } : (k === 'qaRisk' ? { roles: ['Safety'] } : { roles: ['QA'] })),
             title: id + ' · ' + APPR[k] + (ok ? ' อนุมัติแล้ว' : ' ไม่อนุมัติ'),
-            text: what + (ok ? (NEXT[k] ? ' · ส่งต่อให้ ' + NEXT[k] + ' ประเมิน/อนุมัติ' : ' · อนุมัติครบแล้ว ช่างเข้าซ่อมและบันทึกการซ่อมได้') : ' · ให้ช่างแก้ไขแล้วส่งใหม่') });
+            text: what + (ok ? (both ? ' · QA และ Safety ประเมินครบแล้ว ส่งต่อให้ COO อนุมัติซ่อม' : ' · รอ ' + (k === 'qaRisk' ? 'Safety' : 'QA') + ' ประเมินความเสี่ยง') : ' · ให้ช่างแก้ไขแล้วส่งใหม่') });
         }
       }
     }
@@ -131,7 +132,7 @@
     if (r.status === 'รออนุมัติ') {
       if (apSt(r, 'qaRisk') !== 'approved' && apSt(r, 'qaRisk') !== 'rejected') return { roles: ['QA', 'Admin'], areas: area, who: 'QA' };
       if (apSt(r, 'safety') !== 'approved' && apSt(r, 'safety') !== 'rejected') return { roles: ['Safety'], areas: area, who: 'Safety' };
-      return { roles: ['QA', 'Admin'], areas: area, who: 'QA (อนุมัติซ่อม)' };
+      return { roles: ['COO'], areas: [], who: 'COO (อนุมัติซ่อม)' };
     }
     if (r.status === 'รอตรวจรับงาน') return { roles: ['QA', 'Safety'], names: r.assignee ? [r.assignee] : [], areas: area, who: 'ผู้แจ้ง / QA / Safety' };
     if (!r.assignee) return { roles: ['Admin'], areas: [], who: 'แอดมิน (ยังไม่ได้มอบหมายช่าง)' };
