@@ -837,6 +837,54 @@ function PageMyRequests({ db, nav, currentUser, requestLogin }) {
 }
 window.PageMyRequests = PageMyRequests;
 
+// ---- เมนู 'รายการที่ต้องอนุมัติ' สำหรับ COO : อนุมัติซ่อม / อนุมัติปิดงานซ่อม (กดช่องจำนวนเพื่อดูรายละเอียด) ----
+function PageCooApprove({ db, nav, currentUser }) {
+  const [open, setOpen] = React.useState(null);
+  const reqs = (db && db.repairRequests) || [];
+  const repairList = reqs.filter(r => r && r.status === 'รออนุมัติ' && window.nextApprovalRole && (() => { const n = window.nextApprovalRole(r); return n && n.key === 'qaApprove'; })());
+  const closeList = reqs.filter(r => r && r.status === 'รอตรวจรับงาน');
+  const BOXES = [
+    { k: 'repair', label: 'อนุมัติซ่อม', c: '#1fa463', hint: 'QA / Safety ประเมินความเสี่ยงครบแล้ว รออนุมัติซ่อม', list: repairList },
+    { k: 'close', label: 'อนุมัติปิดงานซ่อม', c: '#b48cff', hint: 'ช่างซ่อมเสร็จแล้ว รอตรวจรับ / ปิดงาน', list: closeList },
+  ];
+  const openDetail = (r) => { try { localStorage.setItem('mifs.track.open', String(r.id)); } catch (e) {} if (nav) nav('repair-track'); };
+  const cur = BOXES.find(b => b.k === open);
+  const prog = (r) => { const p = window.acceptanceProgress ? window.acceptanceProgress(r) : null; return p ? 'ตรวจรับแล้ว ' + p.accepted + '/' + p.total : ''; };
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="glass rounded-3xl p-5">
+        <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>รายการที่ต้องอนุมัติ</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>อนุมัติซ่อม และ อนุมัติปิดงานซ่อม · กดช่องเพื่อดูรายละเอียด</div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+        {BOXES.map(b => (
+          <button key={b.k} type="button" className="glass rounded-3xl p-5" onClick={() => setOpen(open === b.k ? null : b.k)}
+                  style={{ textAlign: 'left', cursor: 'pointer', color: 'inherit', border: open === b.k ? '2px solid ' + b.c : '2px solid transparent' }}>
+            <div style={{ fontSize: '2.2rem', fontWeight: 800, color: b.c, lineHeight: 1 }}>{b.list.length}</div>
+            <div style={{ fontWeight: 700, marginTop: 8 }}>{b.label}</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', marginTop: 4 }}>{open === b.k ? 'แตะเพื่อซ่อนรายละเอียด' : 'แตะเพื่อดูรายละเอียด'}</div>
+          </button>
+        ))}
+      </div>
+      {cur && (
+        <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+          <div style={{ fontWeight: 700 }}>{cur.label} <span className="tag tag-warn">{cur.list.length}</span></div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>{cur.hint}</div>
+          {cur.list.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีรายการที่รออนุมัติ</div>}
+          {cur.list.map(r => (
+            <div key={r.id} className="glass-soft rounded-xl p-3" style={{ cursor: 'pointer' }} onClick={() => openDetail(r)} title="แตะเพื่อดูรายละเอียด">
+              <div style={{ fontWeight: 700 }}>{r.id} · {r.machineId} {r.machineName}</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>{r.symptom}</div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>ผู้แจ้ง {r.reporter || '-'} · พื้นที่ {r.area || '-'}{r.assignee ? ' · ช่าง ' + r.assignee : ''}{cur.k === 'close' && prog(r) ? ' · ' + prog(r) : ''}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+window.PageCooApprove = PageCooApprove;
+
 function PageReviewerWork({ db, setDb, currentUser, nav }) {
   const [approving, setApproving] = React.useState(null);
   const [openBox, setOpenBox] = React.useState(null);   // null | risk | approve | accept — กดช่องจำนวนเพื่อดูรายละเอียด
