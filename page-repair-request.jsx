@@ -97,6 +97,8 @@ function PageRepairRequest({ db, setDb, nav }) {
       let dept = cu.department;
       if (!dept) { const uu = (db.users || []).find(x => x && x.username === cu.username); dept = uu && uu.department; }
       scope = window.deptAreas(dept) || null;
+      // QA (QA/QC) เขียนใบแจ้งซ่อมให้พื้นที่อื่นได้ทุกพื้นที่
+      if (/QA/i.test(String(dept || ''))) scope = null;
     }
     if (!scope) return list;
     const f = list.filter(x => scope.includes(x));
