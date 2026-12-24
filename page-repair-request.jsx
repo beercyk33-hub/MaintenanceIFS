@@ -124,7 +124,7 @@ function PageRepairRequest({ db, setDb, nav }) {
   // ถ้าพื้นที่ที่เลือกอยู่นอกสิทธิ์ของแผนก (เช่น ค่าเริ่มต้น PRP) ให้ขยับไปพื้นที่แรกที่เลือกได้
   React.useEffect(() => {
     if (areaOptions.length && !areaOptions.includes(form.area)) {
-      setForm(f => ({ ...f, area: areaOptions[0], machineId: '', machineName: '' }));
+      setForm(f => ({ ...f, area: (myAreas.find(x => areaOptions.includes(x)) || areaOptions[0]), machineId: '', machineName: '' }));
     }
   }, [areaOptions.join('|'), form.area]);
 
