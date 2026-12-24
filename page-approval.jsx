@@ -838,7 +838,50 @@ function PageMyRequests({ db, nav, currentUser, requestLogin }) {
 window.PageMyRequests = PageMyRequests;
 
 // ---- เมนู 'รายการที่ต้องอนุมัติ' สำหรับ COO : อนุมัติซ่อม / อนุมัติปิดงานซ่อม (กดช่องจำนวนเพื่อดูรายละเอียด) ----
-function PageCooApprove({ db, setDb, nav, currentUser }) {
+// COO กดอนุมัติ / ไม่อนุมัติ (ไม่อนุมัติต้องระบุเหตุผล) — ใช้ในหน้ารายละเอียดใบแจ้งซ่อม
+async function cooDecide(r, kind, ok, currentUser, setDb) {
+  const Sw = window.Swal;
+  const label = kind === 'repair' ? 'อนุมัติซ่อม' : 'อนุมัติปิดงานซ่อม';
+  let note = '';
+  if (ok) {
+    const res = await Sw.fire({ title: label + '?', html: '<b>' + r.id + '</b> ' + (r.machineId || '') + ' ' + (r.machineName || ''), icon: 'question', showCancelButton: true, confirmButtonText: 'อนุมัติ', cancelButtonText: 'ยกเลิก' });
+    if (!res.isConfirmed) return false;
+  } else {
+    const res = await Sw.fire({ title: 'ไม่อนุมัติ — ' + r.id, text: kind === 'repair' ? 'ใบนี้จะถูกปฏิเสธและส่งกลับ' : 'ใบนี้จะถูกส่งกลับให้ช่างดำเนินการต่อ', input: 'textarea', inputPlaceholder: 'ระบุเหตุผลที่ไม่อนุมัติ (จำเป็น)', showCancelButton: true, confirmButtonText: 'ยืนยันไม่อนุมัติ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#d6335a', inputValidator: (x) => (!x || !String(x).trim() ? 'กรุณาระบุเหตุผล' : undefined) });
+    if (!res.isConfirmed) return false;
+    note = String(res.value || '').trim();
+  }
+  const nowIso = new Date().toISOString();
+  const me = (currentUser && currentUser.name) || 'COO';
+  let next;
+  if (kind === 'repair') {
+    next = applyApproval(r, 'qaApprove', { status: ok ? 'approved' : 'rejected', name: me, date: nowIso.slice(0, 10), note, by: 'COO' });
+  } else if (ok) {
+    next = { ...r, cooClose: { status: 'approved', name: me, at: nowIso, note } };
+  } else {
+    next = { ...r, status: 'กำลังดำเนินการ', acceptance: emptyAcceptance(), cooClose: { status: 'rejected', name: me, at: nowIso, note }, acceptReject: { by: 'COO', name: me, note, at: nowIso } };
+  }
+  setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(x => x.id === next.id ? next : x) }));
+  if (window.toast) window.toast('success', ok ? 'อนุมัติเรียบร้อย' : 'บันทึกการไม่อนุมัติแล้ว');
+  return true;
+}
+// ปุ่ม อนุมัติ / ไม่อนุมัติ ของ COO ในหน้ารายละเอียดใบแจ้งซ่อม (แสดงเฉพาะ COO และเฉพาะใบที่รอ COO อนุมัติ)
+function CooDecideButtons({ r, currentUser, setDb, onDone }) {
+  if (!r || !currentUser || currentUser.role !== 'COO') return null;
+  const n = r.status === 'รออนุมัติ' && window.nextApprovalRole ? window.nextApprovalRole(r) : null;
+  const kind = (n && n.key === 'qaApprove') ? 'repair' : (r.status === 'รอตรวจรับงาน' && !(r.cooClose && r.cooClose.status === 'approved') ? 'close' : null);
+  if (!kind) return null;
+  const go = async (ok) => { const done = await cooDecide(r, kind, ok, currentUser, setDb); if (done && onDone) onDone(); };
+  return (
+    <>
+      <button className="btn btn-primary" onClick={() => go(true)}><Icon name="check" size={14} /> {kind === 'repair' ? 'อนุมัติซ่อม' : 'อนุมัติปิดงานซ่อม'}</button>
+      <button className="btn" style={{ background: '#d6335a', color: '#fff', border: 'none' }} onClick={() => go(false)}><Icon name="close" size={14} /> ไม่อนุมัติ</button>
+    </>
+  );
+}
+window.CooDecideButtons = CooDecideButtons;
+
+function PageCooApprove({ db, nav, currentUser }) {
   const [open, setOpen] = React.useState(null);
   const reqs = (db && db.repairRequests) || [];
   const repairList = reqs.filter(r => r && r.status === 'รออนุมัติ' && window.nextApprovalRole && (() => { const n = window.nextApprovalRole(r); return n && n.key === 'qaApprove'; })());
@@ -849,38 +892,12 @@ function PageCooApprove({ db, setDb, nav, currentUser }) {
   ];
   const openDetail = (r) => { try { localStorage.setItem('mifs.track.open', String(r.id)); } catch (e) {} if (nav) nav('repair-track'); };
   const cur = BOXES.find(b => b.k === open);
-  // COO กดอนุมัติ / ไม่อนุมัติ (ไม่อนุมัติต้องระบุเหตุผล)
-  const decide = async (r, kind, ok) => {
-    const Sw = window.Swal;
-    const label = kind === 'repair' ? 'อนุมัติซ่อม' : 'อนุมัติปิดงานซ่อม';
-    let note = '';
-    if (ok) {
-      const res = await Sw.fire({ title: label + '?', html: '<b>' + r.id + '</b> ' + (r.machineId || '') + ' ' + (r.machineName || ''), icon: 'question', showCancelButton: true, confirmButtonText: 'อนุมัติ', cancelButtonText: 'ยกเลิก' });
-      if (!res.isConfirmed) return;
-    } else {
-      const res = await Sw.fire({ title: 'ไม่อนุมัติ — ' + r.id, text: kind === 'repair' ? 'ใบนี้จะถูกปฏิเสธและส่งกลับ' : 'ใบนี้จะถูกส่งกลับให้ช่างดำเนินการต่อ', input: 'textarea', inputPlaceholder: 'ระบุเหตุผลที่ไม่อนุมัติ (จำเป็น)', showCancelButton: true, confirmButtonText: 'ยืนยันไม่อนุมัติ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#d6335a', inputValidator: (x) => (!x || !String(x).trim() ? 'กรุณาระบุเหตุผล' : undefined) });
-      if (!res.isConfirmed) return;
-      note = String(res.value || '').trim();
-    }
-    const nowIso = new Date().toISOString();
-    const me = (currentUser && currentUser.name) || 'COO';
-    let next;
-    if (kind === 'repair') {
-      next = applyApproval(r, 'qaApprove', { status: ok ? 'approved' : 'rejected', name: me, date: nowIso.slice(0, 10), note, by: 'COO' });
-    } else if (ok) {
-      next = { ...r, cooClose: { status: 'approved', name: me, at: nowIso, note } };
-    } else {
-      next = { ...r, status: 'กำลังดำเนินการ', acceptance: emptyAcceptance(), cooClose: { status: 'rejected', name: me, at: nowIso, note }, acceptReject: { by: 'COO', name: me, note, at: nowIso } };
-    }
-    setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(x => x.id === next.id ? next : x) }));
-    if (window.toast) window.toast('success', ok ? 'อนุมัติเรียบร้อย' : 'บันทึกการไม่อนุมัติแล้ว');
-  };
   const prog = (r) => { const p = window.acceptanceProgress ? window.acceptanceProgress(r) : null; return p ? 'ตรวจรับแล้ว ' + p.accepted + '/' + p.total : ''; };
   return (
     <div className="flex flex-col gap-4">
       <div className="glass rounded-3xl p-5">
         <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>รายการที่ต้องอนุมัติ</div>
-        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>อนุมัติซ่อม และ อนุมัติปิดงานซ่อม · กดช่องเพื่อดูรายละเอียด</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>อนุมัติซ่อม และ อนุมัติปิดงานซ่อม · กดช่องเพื่อดูรายการ แล้วกดที่ใบงานเพื่อดูรายละเอียดก่อนอนุมัติ</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         {BOXES.map(b => (
@@ -902,10 +919,6 @@ function PageCooApprove({ db, setDb, nav, currentUser }) {
               <div style={{ fontWeight: 700 }}>{r.id} · {r.machineId} {r.machineName}</div>
               <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>{r.symptom}</div>
               <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>ผู้แจ้ง {r.reporter || '-'} · พื้นที่ {r.area || '-'}{r.assignee ? ' · ช่าง ' + r.assignee : ''}{cur.k === 'close' && prog(r) ? ' · ' + prog(r) : ''}</div>
-              <div className="flex gap-2" style={{ marginTop: 8 }}>
-                <button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); decide(r, cur.k, true); }}><Icon name="check" size={14} /> อนุมัติ</button>
-                <button className="btn btn-sm" style={{ background: '#d6335a', color: '#fff', border: 'none' }} onClick={(e) => { e.stopPropagation(); decide(r, cur.k, false); }}><Icon name="close" size={14} /> ไม่อนุมัติ</button>
-              </div>
             </div>
           ))}
         </div>
