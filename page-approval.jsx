@@ -658,8 +658,10 @@ function acceptSlots(user, r) {
   return pend.filter(x =>
     (x.key === 'qa' && isQaUser(user)) ||
     (x.key === 'safety' && isSafetyUser(user)) ||
-    (x.key === 'reporter' && user.role === 'Reporter' &&
-      ((window.__reporterAreas && window.__reporterAreas.includes(r.area)) || (r.reporter && sn(r.reporter) === sn(user.name)))));
+    (x.key === 'reporter' && (
+      (user.role === 'Reporter' && ((window.__reporterAreas && window.__reporterAreas.includes(r.area)) || (r.reporter && sn(r.reporter) === sn(user.name)))) ||
+      // ผู้เขียนใบแจ้งซ่อมเอง (ทุกบทบาท) ตรวจรับงานของตัวเองได้
+      (r.reporter && sn(user.name) && sn(r.reporter) === sn(user.name)))));
 }
 function startAcceptance(x) {
   return { ...x, status: 'รอตรวจรับงาน', closedAt: new Date().toISOString(), acceptance: emptyAcceptance(), acceptReject: null };
@@ -825,6 +827,7 @@ function PageMyRequests({ db, nav, currentUser, requestLogin }) {
               <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>{r.symptom}</div>
               <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>แจ้ง {fmtDate(r.date)} {r.time || ''} · พื้นที่ {r.area || '-'} · ช่าง {r.assignee || 'ยังไม่มอบหมาย'}{r.eta ? ' · คาดเสร็จ ' + fmtDate(r.eta) : ''}</div>
               {waitTxt(r) && <div style={{ fontSize: '0.78rem', fontWeight: 700, color: cur.c }}>กำลังรอ: {waitTxt(r)}</div>}
+              {r.status === 'รอตรวจรับงาน' && acceptSlots(currentUser, r).length > 0 && <div style={{ marginTop: 6 }}><button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); openDetail(r); }}><Icon name="check" size={14} /> ตรวจรับงาน</button></div>}
             </div>
           ))}
         </div>
