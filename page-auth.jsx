@@ -31,16 +31,17 @@ function canApproveStep(user, stepKey) {
   if (!user) return false;
   const role = USER_ROLES.find(r => r.value === user.role);
   if (!role) return false;
-  if (stepKey === 'qaApprove') return role.approves === 'all' || role.approves === 'qaRisk';   // QA / Admin กดอนุมัติซ่อมได้
+  if (stepKey === 'qaApprove') return user.role === 'COO';   // อนุมัติซ่อมเป็นของ COO (หลัง QA + Safety ประเมินครบ)
   return role.approves === 'all' || role.approves === stepKey;
 }
 function allowedSteps(user) {
   if (!user) return [];
   const role = USER_ROLES.find(r => r.value === user.role);
   if (!role) return [];
-  if (role.approves === 'all') return ['qaRisk', 'safety', 'qaApprove'];   // โฟลว์: QA → Safety → QA อนุมัติซ่อม
+  if (user.role === 'COO') return ['qaApprove'];
+  if (role.approves === 'all') return ['qaRisk', 'safety'];   // โฟลว์: QA + Safety ประเมิน → COO อนุมัติซ่อม
   if (role.approves === 'none') return [];
-  if (role.approves === 'qaRisk') return ['qaRisk', 'qaApprove'];
+  if (role.approves === 'qaRisk') return ['qaRisk'];
   return ['qaRisk', 'safety'].includes(role.approves) ? [role.approves] : [];
 }
 
