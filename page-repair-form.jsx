@@ -231,7 +231,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
     );
   });
   const acc = r.acceptance || {};
-  const accR = acc.reporter || {}, accQ = acc.qa || {}, accS = acc.safety || {};
+  const accR = acc.reporter || {}, accQ = acc.qa || {}, accS = acc.safety || {}, accC = acc.coo || {};
   const accDone = (x) => x.status === 'accepted';
   const rc = accR.checks || null;
   const showAcc = closed || r.status === 'รอตรวจรับงาน';
@@ -291,13 +291,19 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
     { role: 'QA / Safety',              ...(qsNames ? { name: qsNames, date: dOf(accDone(accS) ? accS : accQ) } : (approved('safety') ? sig('safety') : sig('qaRisk'))) },
     { role: 'ช่างซ่อมบำรุง',            name: h.technician || r.assignee || '', date: h.endDate || r.statusUpdatedAt || r.assignedAt || '' },
     { role: 'ผจก.ซ่อมบำรุง/วิศวกรรม',   name: r.verify ? (r.verify.name || '') : '', date: r.verify ? String(r.verify.at || '').slice(0, 10) : '' },
-    { role: 'ผู้จัดการทั่วไป',          name: cooSigName, date: cooSigDate },
+    { role: 'ผู้จัดการทั่วไป',          name: accDone(accC) ? accC.name : cooSigName, date: accDone(accC) ? dOf(accC) : cooSigDate },
   ];
   // ลายเซ็นจริง (ถ้าผู้ดูแลเพิ่มไว้) — แสดงเฉพาะเมื่อมีชื่อผู้ลงนามจริง; ช่างจะขึ้นเมื่อซ่อมเสร็จแล้วเท่านั้น
   // ช่อง 'ผู้แจ้ง' รับผู้ที่มีหน้าที่เขียนใบแจ้งซ่อม/ตรวจรับงาน, ช่อง 'QA / Safety' รับผู้ที่มีหน้าที่ประเมิน/ตรวจรับงาน (ผู้ที่ไม่ได้ตั้งหน้าที่ไว้ขึ้นได้ทุกช่อง)
   const slotDuties = { 'ผู้แจ้ง': ['report', 'accept'], 'QA / Safety': ['assess', 'accept'] };
   // แถว 'ตรวจสอบโดย' : ลายเซ็น/ชื่อ/วันที่ขึ้นหลังตรวจรับงานครบแล้ว (สถานะ 'ซ่อมเสร็จ') เท่านั้น ยกเว้นชื่อช่าง
-  signatures.forEach(s => { if (!closed && s.role !== 'ช่างซ่อมบำรุง') { s.name = ''; s.date = ''; } });
+  // ใครกดตรวจรับแล้ว ลายเซ็น + วันที่ของคนนั้นขึ้นทันที (ไม่ต้องรอซ่อมเสร็จ) — ช่องที่ยังไม่ตรวจรับเว้นว่างไว้
+  const sigShown = (s) => closed || s.role === 'ช่างซ่อมบำรุง'
+    || (s.role === 'ผู้แจ้ง' && accDone(accR))
+    || (s.role === 'QA / Safety' && (accDone(accQ) || accDone(accS)))
+    || (s.role === 'ผจก.ซ่อมบำรุง/วิศวกรรม' && !!r.verify)
+    || (s.role === 'ผู้จัดการทั่วไป' && accDone(accC));
+  signatures.forEach(s => { if (!sigShown(s)) { s.name = ''; s.date = ''; } });
   signatures.forEach(s => { s.imgs = (window.Sigs && s.name) ? window.__sigImgs(s.name, slotDuties[s.role] || null) : []; });
   const sigInline = (name, duties) => { const a = (window.Sigs && name) ? window.__sigImgs(name, duties || null) : []; return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, verticalAlign: 'middle', marginLeft: 6 }} /> : null; };
 
