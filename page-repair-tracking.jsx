@@ -676,7 +676,7 @@ function RepairDetail({ r, db, setDb, currentUser }) {
         </div>
       )}
 
-      {machineHistory.length > 0 && (
+      {false && machineHistory.length > 0 && (   /* ซ่อนรายการงานอื่นของเครื่อง — แสดงเฉพาะข้อมูลของใบนี้ */
         <div>
           <div className="h3 mb-2 flex items-center gap-2"><Icon name="machine" size={16} /> งานอื่นของเครื่อง {r.machineId}</div>
           <div className="flex flex-col gap-2">
