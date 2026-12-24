@@ -1,3 +1,17 @@
+// วันที่และเวลาปัจจุบัน (แถบด้านบน) — อัพเดททุกวินาที
+function HeaderClock() {
+  const [now, setNow] = React.useState(() => new Date());
+  React.useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
+  const dateTxt = now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const timeTxt = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  return (
+    <div className="glass-soft" style={{ borderRadius: 14, padding: '6px 14px', lineHeight: 1.25, textAlign: 'right' }}>
+      <div style={{ fontSize: '0.74rem', color: 'var(--ink-dim)' }}>{dateTxt}</div>
+      <div className="num" style={{ fontSize: '1.15rem', fontWeight: 800, letterSpacing: '0.02em' }}>{timeTxt} น.</div>
+    </div>
+  );
+}
+
 // ปุ่มสลับโหมดหน้าจอ ดาร์ก / ไลท์ (จำค่าไว้ในเครื่อง)
 function ThemeToggleBtn() {
   const [t, setT] = React.useState(() => { try { return localStorage.getItem('mifs.theme') === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; } });
@@ -146,25 +160,7 @@ const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarColla
         <ThemeToggleBtn />
         {window.NotificationBell && <window.NotificationBell onNav={onNav} />}
         {window.UserChip && <window.UserChip user={currentUser} onClick={onUserClick} />}
-        <button className="btn btn-ghost btn-sm" onClick={onTest}>
-          <Icon name="link" size={15} /> ทดสอบเชื่อมต่อ
-        </button>
-        <button className="btn btn-ghost btn-sm" onClick={onLoad}>
-          <Icon name="download" size={15} /> โหลดข้อมูล
-        </button>
-        {(!currentUser || currentUser.role !== 'Maintenance') && (
-        <button className="btn btn-sm btn-primary" onClick={() => onNav('repair-new')}>
-          <Icon name="plus" size={15} /> เขียนใบแจ้งซ่อม
-        </button>
-        )}
-        {(!currentUser || currentUser.role !== 'Reporter') && (
-        <button className="btn btn-sm" onClick={() => onNav('pm')}>
-          <Icon name="calendar" size={15} /> บันทึก PM
-        </button>
-        )}
-        <button className="btn btn-sm" onClick={() => onNav('reports')}>
-          <Icon name="chart" size={15} /> ดูรายงาน
-        </button>
+        <HeaderClock />
       </div>
     </div>
   </div>
