@@ -118,9 +118,8 @@ function PageRepairRequest({ db, setDb, nav }) {
     const un = String(meDb.username).toLowerCase();
     const mine = Object.values(window.AreaOwners.all() || {}).filter(x => x && x.area && String(x.writers || '').split(',').map(t => t.trim().toLowerCase()).includes(un)).map(x => x.area);
     if (!mine.length) return;
-    homeRef.current = true;
     const a = mine.find(x => areaOptions.includes(x));
-    if (a) setForm(f => ({ ...f, area: a, machineId: '', machineName: '' }));
+    if (a) { homeRef.current = true; setForm(f => ({ ...f, area: a, machineId: '', machineName: '' })); }
   }, [meIsWriter, areaOptions.join('|')]);
   // ถ้าพื้นที่ที่เลือกอยู่นอกสิทธิ์ของแผนก (เช่น ค่าเริ่มต้น PRP) ให้ขยับไปพื้นที่แรกที่เลือกได้
   React.useEffect(() => {
