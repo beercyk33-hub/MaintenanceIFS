@@ -747,6 +747,93 @@ function reviewerTasks(db, u) {
   });
   return { risk, accept };
 }
+// ---- เมนู 'ใบแจ้งซ่อมของฉัน' : ทุก User ดูใบแจ้งซ่อมที่ตัวเองเขียน ว่าอยู่สถานะไหนบ้าง (กดช่องจำนวนเพื่อดูรายละเอียด) ----
+function PageMyRequests({ db, nav, currentUser, requestLogin }) {
+  const [open, setOpen] = React.useState(null);
+  if (!currentUser) {
+    return (
+      <Card title="ใบแจ้งซ่อมของฉัน">
+        <Empty icon="shield" title="กรุณาเข้าสู่ระบบ" sub="เพื่อดูใบแจ้งซ่อมที่คุณเขียน" />
+        {requestLogin && (<div className="flex justify-center"><button className="btn btn-primary" onClick={() => requestLogin('กรุณาเข้าสู่ระบบเพื่อดูใบแจ้งซ่อมของฉัน')}><Icon name="user" size={14} /> เข้าสู่ระบบ</button></div>)}
+      </Card>
+    );
+  }
+  const strip = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ|Mr\.?|Mrs\.?|Ms\.?)\s*/i, '').trim();
+  const first = (x) => strip(x).split(/\s+/)[0];
+  const me = String(currentUser.name || '').trim();
+  const mine = (db.repairRequests || []).filter(r => r && r.reporter && (r.reporter === me || (first(r.reporter) && first(r.reporter) === first(me))))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
+  const GROUPS = [
+    { k: 'assess', label: 'รอช่างประเมินหน้างาน', c: '#6cb8ff', hint: 'มอบหมายช่างแล้ว รอช่างตรวจเช็คและประเมิน' },
+    { k: 'risk', label: 'รอ QA / Safety ประเมิน', c: '#c28bff', hint: 'ช่างประเมินแล้ว รอ QA / Safety ประเมินความเสี่ยง' },
+    { k: 'approve', label: 'รออนุมัติซ่อม', c: '#1fa463', hint: 'ประเมินความเสี่ยงครบแล้ว รอ QA อนุมัติซ่อม' },
+    { k: 'reject', label: 'ถูกปฏิเสธ', c: '#ff5a7a', hint: 'ถูกปฏิเสธจากผู้อนุมัติ' },
+    { k: 'accept', label: 'รอรับงาน', c: '#ffc04b', hint: 'อนุมัติแล้ว รอช่างเข้าซ่อม' },
+    { k: 'doing', label: 'อยู่ระหว่างดำเนินการ', c: '#6cb8ff', hint: 'ช่างกำลังซ่อม / รอผู้รับเหมา / รอ PO / รอใบเสนอราคา' },
+    { k: 'parts', label: 'รออะไหล่', c: '#ff9e4b', hint: 'รออะไหล่ / ผู้รับเหมาภายนอก' },
+    { k: 'wait', label: 'รอตรวจรับงาน', c: '#b48cff', hint: 'ช่างซ่อมเสร็จแล้ว รอตรวจรับงาน' },
+    { k: 'done', label: 'ซ่อมเสร็จ', c: '#34e3a5', hint: 'งานปิดสมบูรณ์' },
+    { k: 'cancel', label: 'ยกเลิก', c: '#9ab0d6', hint: 'ยกเลิกใบงาน' },
+  ];
+  const groupOf = (r) => {
+    const st = r.status === 'รอมอบหมาย' ? 'รอประเมิน' : r.status;
+    if (st === 'รอประเมิน') return 'assess';
+    if (st === 'รออนุมัติ') { const n = window.nextApprovalRole ? window.nextApprovalRole(r) : null; return n && n.key === 'qaApprove' ? 'approve' : 'risk'; }
+    if (st === 'ถูกปฏิเสธ') return 'reject';
+    if (st === 'รอรับงาน') return 'accept';
+    if (st === 'กำลังดำเนินการ') return 'doing';
+    if (st === 'รออะไหล่') return 'parts';
+    if (st === 'รอตรวจรับงาน') return 'wait';
+    if (st === 'ซ่อมเสร็จ') return 'done';
+    if (st === 'ยกเลิก') return 'cancel';
+    return 'accept';
+  };
+  const by = {}; GROUPS.forEach(g => { by[g.k] = []; });
+  mine.forEach(r => { by[groupOf(r)].push(r); });
+  const waitTxt = (r) => {
+    const p = [];
+    if (r.contractStatus) p.push('ผู้รับเหมา: ' + r.contractStatus);
+    if (r.workStatus) p.push('ช่าง: ' + r.workStatus);
+    if (r.status === 'รออะไหล่' && r.workStatus !== 'รอของ') p.push('รอของ / อะไหล่');
+    return p.join(' · ');
+  };
+  const openDetail = (r) => { try { localStorage.setItem('mifs.track.open', String(r.id)); } catch (e) {} if (nav) nav('repair-track'); };
+  const cur = GROUPS.find(g => g.k === open);
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="glass rounded-3xl p-5">
+        <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>ใบแจ้งซ่อมของฉัน</div>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>ใบแจ้งซ่อมที่คุณเขียน · ทั้งหมด {mine.length} ใบ · กดช่องเพื่อดูรายละเอียด</div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
+        {GROUPS.map(g => (
+          <button key={g.k} type="button" className="glass rounded-3xl p-4" onClick={() => setOpen(open === g.k ? null : g.k)}
+                  style={{ textAlign: 'left', cursor: 'pointer', color: 'inherit', opacity: by[g.k].length ? 1 : 0.55, border: open === g.k ? '2px solid ' + g.c : '2px solid transparent' }}>
+            <div style={{ fontSize: '2rem', fontWeight: 800, color: g.c, lineHeight: 1 }}>{by[g.k].length}</div>
+            <div style={{ fontWeight: 700, marginTop: 8, fontSize: '0.92rem' }}>{g.label}</div>
+          </button>
+        ))}
+      </div>
+      {cur && (
+        <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+          <div style={{ fontWeight: 700 }}>{cur.label} <span className="tag tag-warn">{by[cur.k].length}</span></div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>{cur.hint}</div>
+          {by[cur.k].length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบแจ้งซ่อมในสถานะนี้</div>}
+          {by[cur.k].map(r => (
+            <div key={r.id} className="glass-soft rounded-xl p-3" style={{ cursor: 'pointer' }} onClick={() => openDetail(r)} title="แตะเพื่อดูรายละเอียด">
+              <div style={{ fontWeight: 700 }}>{r.id} · {r.machineId} {r.machineName}</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)' }}>{r.symptom}</div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)' }}>แจ้ง {fmtDate(r.date)} {r.time || ''} · พื้นที่ {r.area || '-'} · ช่าง {r.assignee || 'ยังไม่มอบหมาย'}{r.eta ? ' · คาดเสร็จ ' + fmtDate(r.eta) : ''}</div>
+              {waitTxt(r) && <div style={{ fontSize: '0.78rem', fontWeight: 700, color: cur.c }}>กำลังรอ: {waitTxt(r)}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+window.PageMyRequests = PageMyRequests;
+
 function PageReviewerWork({ db, setDb, currentUser, nav }) {
   const [approving, setApproving] = React.useState(null);
   const [openBox, setOpenBox] = React.useState(null);   // null | risk | approve | accept — กดช่องจำนวนเพื่อดูรายละเอียด
