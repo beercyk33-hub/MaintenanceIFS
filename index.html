@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <script>try{if(localStorage.getItem('mifs.theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}</script>
 <title>Maintenance IFS</title>
-<link rel="icon" type="image/png" href="assets/logo.png?v=20261224o" />
+<link rel="icon" type="image/png" href="assets/logo.png?v=20261224p" />
 
 <!-- Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -567,6 +567,10 @@
   html[data-theme="light"] [style*="color: rgb(255, 128, 128)"] { color: hsl(0, 100%, 32%) !important; }
   html[data-theme="light"] [style*="color: rgb(255, 90, 122)"] { color: hsl(348, 100%, 32%) !important; }
   html[data-theme="light"] [style*="color: rgb(28, 201, 255)"] { color: hsl(194, 100%, 32%) !important; }
+  html[data-theme="light"] [style*="color: rgb(154, 176, 214)"] { color: hsl(220, 32%, 36%) !important; }
+  html[data-theme="light"] [style*="color: rgb(167, 139, 255)"] { color: hsl(258, 70%, 45%) !important; }
+  html[data-theme="light"] [style*="color: rgb(194, 168, 255)"] { color: hsl(262, 60%, 42%) !important; }
+  html[data-theme="light"] [style*="color: rgb(219, 230, 255)"] { color: #0f1b3d !important; }
 
   /* Subtle entrance animation */
   .fade-in { animation: fadeUp 0.4s ease; }
@@ -608,29 +612,29 @@
 
 <!-- App scripts (load in order; components first, then pages, then main app)
      Bump ?v= whenever any JS/asset changes so browsers fetch fresh files. -->
-<script src="machines-seed.js?v=20261224o"></script>
-<script src="api.js?v=20261224o"></script>
-<script src="iot-manager.js?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="components.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="iot-strip.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-dashboard.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-machines.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-repair-request.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-auth.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-approval.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-repair-tracking.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-repair-form.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-repair-record.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-pm.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-machine-history.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-reports.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-admin.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-iot.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-assign.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="page-myjobs.jsx?v=20261224o"></script>
-    <script type="text/babel" data-presets="react" src="page-mywork.jsx?v=20261224o"></script>
-<script src="push.js?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="notifications.jsx?v=20261224o"></script>
-<script type="text/babel" data-presets="react" src="app.jsx?v=20261224o"></script>
+<script src="machines-seed.js?v=20261224p"></script>
+<script src="api.js?v=20261224p"></script>
+<script src="iot-manager.js?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="components.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="iot-strip.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-dashboard.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-machines.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-repair-request.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-auth.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-approval.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-repair-tracking.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-repair-form.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-repair-record.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-pm.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-machine-history.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-reports.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-admin.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-iot.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-assign.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="page-myjobs.jsx?v=20261224p"></script>
+    <script type="text/babel" data-presets="react" src="page-mywork.jsx?v=20261224p"></script>
+<script src="push.js?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="notifications.jsx?v=20261224p"></script>
+<script type="text/babel" data-presets="react" src="app.jsx?v=20261224p"></script>
 </body>
 </html>
