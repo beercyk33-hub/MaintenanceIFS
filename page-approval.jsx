@@ -749,6 +749,7 @@ function reviewerTasks(db, u) {
 }
 function PageReviewerWork({ db, setDb, currentUser, nav }) {
   const [approving, setApproving] = React.useState(null);
+  const [openBox, setOpenBox] = React.useState(null);   // null | risk | approve | accept — กดช่องจำนวนเพื่อดูรายละเอียด
   const t = isReviewer(currentUser) ? reviewerTasks(db, currentUser) : { risk: [], accept: [] };
   const riskList = t.risk.filter(x => x.key !== 'qaApprove');
   const approveList = t.risk.filter(x => x.key === 'qaApprove');
@@ -777,21 +778,41 @@ function PageReviewerWork({ db, setDb, currentUser, nav }) {
         <div style={{ fontSize: '0.8rem', color: 'var(--ink-dim)', marginTop: 2 }}>ใบงานที่รอให้คุณประเมินความเสี่ยง / อนุมัติ / ตรวจรับงาน · แตะที่แถวเพื่อดูรายละเอียด</div>
         {!isReviewer(currentUser) && <div style={{ marginTop: 8, color: '#ffc04b', fontSize: '0.85rem' }}>เมนูนี้สำหรับ QA / Safety</div>}
       </div>
-      <div className="glass rounded-3xl p-5 flex flex-col gap-2">
-        <div style={{ fontWeight: 700 }}>รอประเมินความเสี่ยง <span className="tag tag-warn">{riskList.length}</span></div>
-        {riskList.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รอคุณ</div>}
-        {riskList.map(x => <Item key={x.r.id} r={x.r} note={'รอ ' + x.label} action={<button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); setApproving(x.r); }}><Icon name="check" size={14} /> ประเมิน</button>} />)}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+        {[
+          { k: 'risk', label: 'รอประเมินความเสี่ยง', n: riskList.length, c: '#ffc04b' },
+          { k: 'approve', label: 'รออนุมัติซ่อม', n: approveList.length, c: '#34e3a5' },
+          { k: 'accept', label: 'รอตรวจรับงาน', n: t.accept.length, c: '#b48cff' },
+        ].map(b => (
+          <button key={b.k} type="button" className="glass rounded-3xl p-5" onClick={() => setOpenBox(openBox === b.k ? null : b.k)}
+                  style={{ textAlign: 'left', cursor: 'pointer', border: openBox === b.k ? '2px solid ' + b.c : '2px solid transparent', color: 'inherit' }}>
+            <div style={{ fontSize: '2.2rem', fontWeight: 800, color: b.c, lineHeight: 1 }}>{b.n}</div>
+            <div style={{ fontWeight: 700, marginTop: 8 }}>{b.label}</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--ink-faint)', marginTop: 4 }}>{openBox === b.k ? 'แตะเพื่อซ่อนรายละเอียด' : 'แตะเพื่อดูรายละเอียด'}</div>
+          </button>
+        ))}
       </div>
-      <div className="glass rounded-3xl p-5 flex flex-col gap-2">
-        <div style={{ fontWeight: 700 }}>รออนุมัติซ่อม <span className="tag tag-warn">{approveList.length}</span></div>
-        {approveList.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รออนุมัติซ่อม</div>}
-        {approveList.map(x => <Item key={x.r.id} r={x.r} note="QA ประเมินและ Safety ประเมินครบแล้ว" action={<button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); setApproving(x.r); }}><Icon name="check" size={14} /> อนุมัติซ่อม</button>} />)}
-      </div>
-      <div className="glass rounded-3xl p-5 flex flex-col gap-2">
-        <div style={{ fontWeight: 700 }}>รอตรวจรับงาน <span className="tag tag-warn">{t.accept.length}</span></div>
-        {t.accept.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รอตรวจรับ</div>}
-        {t.accept.map(x => <Item key={x.r.id} r={x.r} note="แตะเพื่อเปิดแล้วกด ตรวจรับงาน" />)}
-      </div>
+      {openBox === 'risk' && (
+        <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+          <div style={{ fontWeight: 700 }}>รอประเมินความเสี่ยง <span className="tag tag-warn">{riskList.length}</span></div>
+          {riskList.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รอคุณ</div>}
+          {riskList.map(x => <Item key={x.r.id} r={x.r} note={'รอ ' + x.label} action={<button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); setApproving(x.r); }}><Icon name="check" size={14} /> ประเมิน</button>} />)}
+        </div>
+      )}
+      {openBox === 'approve' && (
+        <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+          <div style={{ fontWeight: 700 }}>รออนุมัติซ่อม <span className="tag tag-warn">{approveList.length}</span></div>
+          {approveList.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รออนุมัติซ่อม</div>}
+          {approveList.map(x => <Item key={x.r.id} r={x.r} note="QA ประเมินและ Safety ประเมินครบแล้ว" action={<button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); setApproving(x.r); }}><Icon name="check" size={14} /> อนุมัติซ่อม</button>} />)}
+        </div>
+      )}
+      {openBox === 'accept' && (
+        <div className="glass rounded-3xl p-5 flex flex-col gap-2">
+          <div style={{ fontWeight: 700 }}>รอตรวจรับงาน <span className="tag tag-warn">{t.accept.length}</span></div>
+          {t.accept.length === 0 && <div style={{ color: 'var(--ink-faint)', fontSize: '0.85rem' }}>ไม่มีใบงานที่รอตรวจรับ</div>}
+          {t.accept.map(x => <Item key={x.r.id} r={x.r} note="แตะเพื่อเปิดแล้วกด ตรวจรับงาน" />)}
+        </div>
+      )}
       {approving && <ApprovalDialog request={approving} currentUser={currentUser} onClose={() => setApproving(null)} onSubmit={onSubmit} />}
     </div>
   );
