@@ -56,7 +56,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const reqPhotos   = r.photos || [];
   const closePhotosAll = h.photos || [];
   // after-repair photos and the acceptance / sign-off blocks only appear once the request is closed
-  const closePhotos = closed ? closePhotosAll : [];
+  const closePhotos = closePhotosAll;
 
   const FORM_CODE = 'En-Rec.101-17';
   const EFFECTIVE = 'Effective date : 16/11/2020_1/1';
@@ -289,7 +289,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const signatures = [
     { role: 'ผู้แจ้ง',                  name: accDone(accR) ? accR.name : r.reporter, date: accDone(accR) ? dOf(accR) : r.date },
     { role: 'QA / Safety',              ...(qsNames ? { name: qsNames, date: dOf(accDone(accS) ? accS : accQ) } : (approved('safety') ? sig('safety') : sig('qaRisk'))) },
-    { role: 'ช่างซ่อมบำรุง',            name: h.technician, date: closed ? h.endDate : '' },
+    { role: 'ช่างซ่อมบำรุง',            name: h.technician || r.assignee || '', date: h.endDate || r.statusUpdatedAt || r.assignedAt || '' },
     { role: 'ผจก.ซ่อมบำรุง/วิศวกรรม',   name: r.verify ? (r.verify.name || '') : '', date: r.verify ? String(r.verify.at || '').slice(0, 10) : '' },
     { role: 'ผู้จัดการทั่วไป',          name: cooSigName, date: cooSigDate },
   ];
@@ -298,7 +298,7 @@ function RepairFormSheet({ request, history, onClose, setDb, currentUser }) {
   const slotDuties = { 'ผู้แจ้ง': ['report', 'accept'], 'QA / Safety': ['assess', 'accept'] };
   // แถว 'ตรวจสอบโดย' : ลายเซ็น/ชื่อ/วันที่ขึ้นหลังตรวจรับงานครบแล้ว (สถานะ 'ซ่อมเสร็จ') เท่านั้น ยกเว้นชื่อช่าง
   signatures.forEach(s => { if (!closed && s.role !== 'ช่างซ่อมบำรุง') { s.name = ''; s.date = ''; } });
-  signatures.forEach(s => { s.imgs = (window.Sigs && s.name && !(s.role === 'ช่างซ่อมบำรุง' && !closed)) ? window.__sigImgs(s.name, slotDuties[s.role] || null) : []; });
+  signatures.forEach(s => { s.imgs = (window.Sigs && s.name) ? window.__sigImgs(s.name, slotDuties[s.role] || null) : []; });
   const sigInline = (name, duties) => { const a = (window.Sigs && name) ? window.__sigImgs(name, duties || null) : []; return a.length ? <img src={a[0]} alt="" style={{ maxHeight: 26, verticalAlign: 'middle', marginLeft: 6 }} /> : null; };
 
   return ReactDOM.createPortal(
