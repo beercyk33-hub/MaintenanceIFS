@@ -87,9 +87,9 @@ const DBContext = React.createContext(null);
 const useDB = () => React.useContext(DBContext);
 
 // ช่างซ่อมบำรุงเห็นเฉพาะเมนูเหล่านี้ (รายการเครื่องจักร/ติดตามงานซ่อม ดูได้อย่างเดียว)
-const TECH_MENU = ['mywork', 'dashboard', 'machines', 'repair-track', 'history', 'pm', 'verify', 'techstatus', 'settings'];
+const TECH_MENU = ['mywork', 'myreq', 'dashboard', 'machines', 'repair-track', 'history', 'pm', 'verify', 'techstatus', 'settings'];
 // ผู้แจ้งซ่อม (Reporter) เห็นเฉพาะเมนูเหล่านี้ และเห็นข้อมูลเฉพาะพื้นที่ของแผนกตัวเอง
-const REPORTER_MENU = ['repair-new', 'dashboard', 'history', 'repair-track', 'machines', 'settings'];
+const REPORTER_MENU = ['repair-new', 'myreq', 'dashboard', 'history', 'repair-track', 'machines', 'settings'];
 // แผนก -> พื้นที่ (area) ที่เห็นได้  (คืน null = ไม่รู้จักแผนก → ไม่จำกัด)
 function deptAreas(dept) {
   const d = String(dept || '').toLowerCase().replace(/\s+/g, '');
@@ -151,6 +151,7 @@ const NAV = [
   { key: 'machines',     label: 'รายการเครื่องจักร', icon: 'machine'   },
   { key: 'repair-new',   label: 'เขียนใบแจ้งซ่อม',    icon: 'wrench'    },
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
+  { key: 'myreq',        label: 'ใบแจ้งซ่อมของฉัน',   icon: 'wrench'    },
   { key: 'qa-approve',   label: 'อนุมัติซ่อม',        icon: 'check',    roles: ['QA', 'Admin'] },
   { key: 'verify',       label: 'ทวนสอบงานซ่อม',      icon: 'check',    users: ['tech1'] },
   { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true, alsoUsers: ['tech1', 'tech2', 'tech3'] },
@@ -549,6 +550,7 @@ function App() {
     case 'qa-approve':   page = (window.PageQaApprove ? <window.PageQaApprove {...props} /> : <window.PageDashboard {...props} />); break;
     case 'myjobs':       page = <window.PageMyJobs {...props} />; break;
     case 'myreview':     page = (window.PageReviewerWork ? <window.PageReviewerWork {...props} /> : <window.PageDashboard {...props} />); break;
+    case 'myreq':        page = (window.PageMyRequests ? <window.PageMyRequests {...props} /> : <window.PageDashboard {...props} />); break;
     case 'mywork':       page = <window.PageMyWork {...props} />; break;
     case 'admin':        page = adminUnlocked ? <window.PageAdmin {...props} /> : null; break;
     default: page = <window.PageDashboard {...props} />;
