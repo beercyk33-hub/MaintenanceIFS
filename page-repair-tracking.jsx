@@ -300,6 +300,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                footer={
                  <>
                    <button className="btn btn-ghost" onClick={() => setDetail(null)}>ปิด</button>
+                   {detail && !!setDb && (() => { const hs = (db.repairHistory || []).filter(x => x.requestId === detail.id); return hs.length > 0 && window.canEditRepairHistory(currentUser, hs[0]); })() && (<button className="btn btn-primary" onClick={() => window.dispatchEvent(new window.CustomEvent('mifs:edit-history', { detail: { reqId: detail.id } }))}><Icon name="edit" size={14} /> แก้ไขข้อมูลการซ่อม</button>)}
                    {detail && window.acceptSlots && window.acceptSlots(currentUser, liveOf(detail)).length > 0 && (<button className="btn btn-primary" onClick={() => doAccept(liveOf(detail))}><Icon name="check" size={14} /> ตรวจรับงาน</button>)}
                    {detail && window.ApprovalDialog && window.awaitingApproval && window.awaitingApproval(liveOf(detail)) && ((window.isQaUser && window.isQaUser(currentUser)) || (window.isSafetyUser && window.isSafetyUser(currentUser))) && (<button className="btn btn-primary" onClick={() => { const d = liveOf(detail); setDetail(null); setApproving(d); }}><Icon name="check" size={14} /> ประเมินความเสี่ยง / อนุมัติ</button>)}
                    {detail && window.canVerify && window.canVerify(currentUser) && !liveOf(detail).verify && ['รอตรวจรับงาน','ซ่อมเสร็จ'].includes(liveOf(detail).status) && (<button className="btn btn-primary" onClick={() => window.verifyJob(liveOf(detail), currentUser, setDb)}><Icon name="check" size={14} /> ทวนสอบงานซ่อม</button>)}
@@ -448,8 +449,18 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
 }
 
 // แก้ไขข้อมูลการซ่อม (ช่างเจ้าของงาน / แอดมิน) — กดแก้ไข → ปรับค่า → กดบันทึก
-function RepairHistoryItem({ h, canEdit, setDb }) {
+window.canEditRepairHistory = (u, h) => {
+  const fw = (x) => String(x || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ)\s*/, '').split(/\s+/)[0];
+  return !!u && !!h && (u.role === 'Admin' || (u.role === 'Maintenance' && !!fw(u.name) && fw(u.name) === fw(h.technician)));
+};
+function RepairHistoryItem({ h, canEdit, setDb, latest }) {
   const [edit, setEdit] = React.useState(false);
+  const boxRef = React.useRef(null);
+  React.useEffect(() => {
+    const on = (e) => { if (latest && canEdit && e.detail && e.detail.reqId === h.requestId) { open(); setTimeout(() => { try { boxRef.current && boxRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (x) {} }, 100); } };
+    window.addEventListener('mifs:edit-history', on);
+    return () => window.removeEventListener('mifs:edit-history', on);
+  });
   const [f, setF] = React.useState({});
   const AFTER = ['ใช้งานได้', 'ต้องติดตาม', 'ต้องหยุดเครื่อง'];
   const KEYS = ['startDate', 'endDate', 'startTime', 'endTime', 'cause', 'solution', 'parts', 'cost', 'detail', 'testResult', 'prevention', 'afterStatus'];
@@ -473,7 +484,7 @@ function RepairHistoryItem({ h, canEdit, setDb }) {
   );
   if (edit) {
     return (
-      <div className="glass-soft rounded-xl p-3">
+      <div className="glass-soft rounded-xl p-3" ref={boxRef}>
         <div className="font-semibold mb-2">แก้ไขข้อมูลการซ่อม · โดย {h.technician}</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
           {fld('วันที่เริ่ม', 'startDate', 'date')}
@@ -613,7 +624,7 @@ function RepairDetail({ r, db, setDb, currentUser }) {
         <div>
           <div className="h3 mb-2 flex items-center gap-2"><Icon name="history" size={16} /> ประวัติการซ่อมของใบงานนี้</div>
           <div className="flex flex-col gap-2">
-            {history.map(h => <RepairHistoryItem key={h.id} h={h} setDb={setDb} canEdit={canEditHist(h)} />)}
+            {history.map((h, i) => <RepairHistoryItem key={h.id} h={h} setDb={setDb} latest={i === 0} canEdit={canEditHist(h)} />)}
           </div>
         </div>
       )}
