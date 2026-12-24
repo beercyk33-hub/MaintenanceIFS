@@ -273,7 +273,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                         <td style={{ maxWidth: 240 }}>{r.symptom}</td>
                         <td><StatusTag value={r.urgency} colorMap={URGENCY_COLORS} /></td>
                         <td>{window.ApprovalDots ? <window.ApprovalDots request={r} /> : null}</td>
-                        <td>{r.assignee || <span style={{ color: 'var(--ink-faint)' }}>—</span>}</td>
+                        <td style={showWait ? { whiteSpace: 'nowrap' } : undefined}>{r.assignee || <span style={{ color: 'var(--ink-faint)' }}>—</span>}</td>
                         {showWait && <td style={{ whiteSpace: 'nowrap' }}>{waitInfo(r)}</td>}
                         <td>
                           <div className="flex gap-1 justify-end">
