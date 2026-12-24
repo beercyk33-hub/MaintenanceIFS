@@ -152,6 +152,7 @@ const NAV = [
   { key: 'repair-new',   label: 'เขียนใบแจ้งซ่อม',    icon: 'wrench'    },
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
   { key: 'myreq',        label: 'ใบแจ้งซ่อมของฉัน',   icon: 'wrench'    },
+  { key: 'cooapprove',   label: 'รายการที่ต้องอนุมัติ', icon: 'check',    roles: ['COO'] },
   { key: 'qa-approve',   label: 'อนุมัติซ่อม',        icon: 'check',    roles: ['QA', 'Admin'] },
   { key: 'verify',       label: 'ทวนสอบงานซ่อม',      icon: 'check',    users: ['tech1'] },
   { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true, alsoUsers: ['tech1', 'tech2', 'tech3'] },
@@ -228,7 +229,7 @@ const Sidebar = ({ route, onNav, mobileOpen, onCloseMobile, collapsed = false, c
     <aside className={'glass rounded-3xl p-3 sidebar-mobile ' + (mobileOpen ? 'open' : '')}
            style={{ width: collapsed ? '70px' : '240px', position: 'sticky', top: 16, alignSelf: 'flex-start', transition: 'width 0.25s ease', overflow: 'hidden' }}>
       <nav className="flex flex-col gap-1">
-        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin') || (n.alsoUsers && currentUser && n.alsoUsers.includes(String(currentUser.username || '').toLowerCase()))) && (!n.engOnly || window.__engAdmin || (n.alsoUsers && currentUser && n.alsoUsers.includes(String(currentUser.username || '').toLowerCase()))) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && (!n.users || (currentUser && n.users.includes(String(currentUser.username || '').toLowerCase()))) && !(n.hideFor && currentUser && n.hideFor.includes(String(currentUser.username || '').toLowerCase())) && (!n.reviewer || (currentUser && window.isReviewer && window.isReviewer(currentUser))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key))).map(n => (
+        {NAV.filter(n => (!n.adminOnly || (currentUser && currentUser.role === 'Admin') || (n.alsoUsers && currentUser && n.alsoUsers.includes(String(currentUser.username || '').toLowerCase()))) && (!n.engOnly || window.__engAdmin || (n.alsoUsers && currentUser && n.alsoUsers.includes(String(currentUser.username || '').toLowerCase()))) && (!n.roles || (currentUser && n.roles.includes(currentUser.role))) && (!n.users || (currentUser && n.users.includes(String(currentUser.username || '').toLowerCase()))) && !(n.hideFor && currentUser && n.hideFor.includes(String(currentUser.username || '').toLowerCase())) && (!n.reviewer || (currentUser && window.isReviewer && window.isReviewer(currentUser))) && !(currentUser && currentUser.role === 'Maintenance' && !TECH_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'Reporter' && !REPORTER_MENU.includes(n.key)) && !(currentUser && currentUser.role === 'COO' && ['repair-new', 'myreq', 'pm', 'iot', 'admin'].includes(n.key))).map(n => (
           <div key={n.key}
                className={'nav-link ' + (route === n.key ? 'active' : '')}
                onClick={() => { onNav(n.key); onCloseMobile(); }}
@@ -550,6 +551,7 @@ function App() {
     case 'qa-approve':   page = (window.PageQaApprove ? <window.PageQaApprove {...props} /> : <window.PageDashboard {...props} />); break;
     case 'myjobs':       page = <window.PageMyJobs {...props} />; break;
     case 'myreview':     page = (window.PageReviewerWork ? <window.PageReviewerWork {...props} /> : <window.PageDashboard {...props} />); break;
+    case 'cooapprove':   page = (window.PageCooApprove ? <window.PageCooApprove {...props} /> : <window.PageDashboard {...props} />); break;
     case 'myreq':        page = (window.PageMyRequests ? <window.PageMyRequests {...props} /> : <window.PageDashboard {...props} />); break;
     case 'mywork':       page = <window.PageMyWork {...props} />; break;
     case 'admin':        page = adminUnlocked ? <window.PageAdmin {...props} /> : null; break;
