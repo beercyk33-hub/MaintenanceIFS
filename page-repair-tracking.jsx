@@ -55,7 +55,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   };
   const inBucket = (r, key) => (key === 'รอ QA ประเมิน' ? riskPending(r, 'qaRisk') : key === 'รอ Safety ประเมิน' ? riskPending(r, 'safety') : stOf(r) === key);
   // ตรวจรับงานแล้ว (ในส่วนของฉัน) → งานหายจากรายการรอตรวจรับงานของคนนั้น
-  const doneByMe = (r) => !!currentUser && r.status === 'รอตรวจรับงาน' && (window.isAcceptUser ? window.isAcceptUser(currentUser) : ['QA', 'Safety', 'Reporter'].includes(currentUser.role)) && !!window.acceptSlots && window.acceptSlots(currentUser, r).length === 0;
+  const doneByMe = (r) => !!currentUser && currentUser.role !== 'COO' && r.status === 'รอตรวจรับงาน' && (window.isAcceptUser ? window.isAcceptUser(currentUser) : ['QA', 'Safety', 'Reporter'].includes(currentUser.role)) && !!window.acceptSlots && window.acceptSlots(currentUser, r).length === 0;
 
   // Counts per status (incl. legacy records with unknown status falling back to "รอรับงาน")
   const counts = React.useMemo(() => {
@@ -159,6 +159,14 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   };
 
   // ชื่อการ์ดที่แสดง + ข้อมูล "กำลังรออะไร" สำหรับงานที่อยู่ระหว่างดำเนินการ
+  // รอใครตรวจรับงาน กี่ใบ (แสดงในการ์ด "รอตรวจรับงาน")
+  const accWait = (() => {
+    const L = (db.repairRequests || []).filter(r => r && r.status === 'รอตรวจรับงาน');
+    return (window.ACCEPT_ROLES || []).map(x => ({
+      label: x.short,
+      n: L.filter(r => { const a = (r.acceptance || {})[x.key]; if (a && a.status === 'accepted') return false; return x.key === 'coo' ? !!(window.cooCloseReady && window.cooCloseReady(r)) : true; }).length,
+    })).filter(x => x.n > 0);
+  })();
   window.__trkLabel = (k) => (k === 'กำลังดำเนินการ' ? 'อยู่ระหว่างดำเนินการ' : window.statusLabel(k));
   const waitInfo = (r) => {
     const items = [];
@@ -399,6 +407,11 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                 </div>
                 <div style={{ fontWeight: 700, fontSize: '0.98rem', marginTop: 10 }}>{window.__trkLabel(s.key)}</div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--ink-dim)', marginTop: 4, lineHeight: 1.4 }}>{s.desc}</div>
+                {s.key === 'รอตรวจรับงาน' && accWait.length > 0 && (
+                  <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {accWait.map(x => (<div key={x.label} style={{ fontSize: '0.78rem', fontWeight: 700, color: s.accent }}>รอ {x.label} ตรวจรับ {x.n} ใบ</div>))}
+                  </div>
+                )}
                 <div className="flex items-center gap-1 mt-3" style={{ fontSize: '0.74rem', color: s.accent, fontWeight: 600 }}>
                   ดูรายการ <Icon name="arrow-right" size={12} />
                 </div>
