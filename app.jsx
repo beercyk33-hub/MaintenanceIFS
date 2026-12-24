@@ -6,10 +6,11 @@ function HeaderWeather() {
     let dead = false;
     const load = () => {
       const url = 'https://api.open-meteo.com/v1/forecast?latitude=13.92&longitude=100.65&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FBangkok&forecast_days=1';
-      fetch(url).then(r => r.json()).then(j => {
+      const aq = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=13.92&longitude=100.65&current=pm2_5&timezone=Asia%2FBangkok';
+      Promise.all([fetch(url).then(r => r.json()), fetch(aq).then(r => r.json()).catch(() => null)]).then(([j, a]) => {
         if (dead || !j || !j.current) return;
         const o = { at: Date.now(), t: j.current.temperature_2m, feel: j.current.apparent_temperature, rh: j.current.relative_humidity_2m, code: j.current.weather_code, wind: j.current.wind_speed_10m,
-          max: j.daily && j.daily.temperature_2m_max && j.daily.temperature_2m_max[0], min: j.daily && j.daily.temperature_2m_min && j.daily.temperature_2m_min[0], rain: j.daily && j.daily.precipitation_probability_max && j.daily.precipitation_probability_max[0] };
+          max: j.daily && j.daily.temperature_2m_max && j.daily.temperature_2m_max[0], min: j.daily && j.daily.temperature_2m_min && j.daily.temperature_2m_min[0], rain: j.daily && j.daily.precipitation_probability_max && j.daily.precipitation_probability_max[0], pm: a && a.current ? a.current.pm2_5 : null };
         try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
         setW(o);
       }).catch(() => {});
@@ -31,6 +32,7 @@ function HeaderWeather() {
       <div>
         <div style={{ fontSize: '0.95rem', fontWeight: 800 }}>{r0(w.t)}°C <span style={{ fontWeight: 500, fontSize: '0.78rem', color: 'var(--ink-dim)' }}>{txt}</span></div>
         <div style={{ fontSize: '0.7rem', color: 'var(--ink-dim)' }}>ชื้น {r0(w.rh)}% · ฝน {r0(w.rain)}% · ลม {r0(w.wind)} กม./ชม.</div>
+        {w.pm != null && (() => { const p = w.pm; const lv = p <= 15 ? ['#1f8fd6', 'ดีมาก'] : p <= 25 ? ['#1fa463', 'ดี'] : p <= 37.5 ? ['#c79200', 'ปานกลาง'] : p <= 75 ? ['#e07a00', 'เริ่มมีผลต่อสุขภาพ'] : ['#d6335a', 'มีผลต่อสุขภาพ']; return <div style={{ fontSize: '0.72rem', fontWeight: 700, color: lv[0] }}>PM2.5 {Math.round(p)} µg/m³ · {lv[1]}</div>; })()}
       </div>
     </div>
   );
