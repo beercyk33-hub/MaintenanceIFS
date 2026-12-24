@@ -1,3 +1,41 @@
+// สภาพอากาศวันนี้ (เขตสายไหม กทม.) จาก Open-Meteo — ไม่ต้องใช้ API key, รีเฟรชทุก 15 นาที
+function HeaderWeather() {
+  const KEY = 'mifs.weather.v1';
+  const [w, setW] = React.useState(() => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && Date.now() - o.at < 3600000 ? o : null; } catch (e) { return null; } });
+  React.useEffect(() => {
+    let dead = false;
+    const load = () => {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=13.92&longitude=100.65&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FBangkok&forecast_days=1';
+      fetch(url).then(r => r.json()).then(j => {
+        if (dead || !j || !j.current) return;
+        const o = { at: Date.now(), t: j.current.temperature_2m, feel: j.current.apparent_temperature, rh: j.current.relative_humidity_2m, code: j.current.weather_code, wind: j.current.wind_speed_10m,
+          max: j.daily && j.daily.temperature_2m_max && j.daily.temperature_2m_max[0], min: j.daily && j.daily.temperature_2m_min && j.daily.temperature_2m_min[0], rain: j.daily && j.daily.precipitation_probability_max && j.daily.precipitation_probability_max[0] };
+        try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
+        setW(o);
+      }).catch(() => {});
+    };
+    load();
+    const t = setInterval(load, 15 * 60 * 1000);
+    return () => { dead = true; clearInterval(t); };
+  }, []);
+  if (!w) return null;
+  const c = w.code;
+  const [ico, txt] = c === 0 ? ['☀️', 'แจ่มใส'] : c === 1 ? ['🌤️', 'ท้องฟ้าโปร่ง'] : c === 2 ? ['⛅', 'มีเมฆบางส่วน'] : c === 3 ? ['☁️', 'มีเมฆมาก']
+    : (c === 45 || c === 48) ? ['🌫️', 'หมอก'] : (c >= 51 && c <= 57) ? ['🌦️', 'ฝนปรอย'] : (c >= 61 && c <= 67) ? ['🌧️', 'ฝนตก'] : (c >= 80 && c <= 82) ? ['🌧️', 'ฝนฟ้าคะนองเป็นช่วง']
+    : (c >= 95) ? ['⛈️', 'พายุฝนฟ้าคะนอง'] : ['🌡️', 'สภาพอากาศ'];
+  const r0 = (x) => (x == null ? '-' : Math.round(x));
+  return (
+    <div className="glass-soft" title={'สภาพอากาศวันนี้ เขตสายไหม กทม. · รู้สึกเหมือน ' + r0(w.feel) + '°C · ต่ำสุด/สูงสุด ' + r0(w.min) + '/' + r0(w.max) + '°C'}
+         style={{ borderRadius: 14, padding: '6px 12px', lineHeight: 1.25, display: 'flex', alignItems: 'center', gap: 8 }}>
+      <span style={{ fontSize: '1.6rem' }}>{ico}</span>
+      <div>
+        <div style={{ fontSize: '0.95rem', fontWeight: 800 }}>{r0(w.t)}°C <span style={{ fontWeight: 500, fontSize: '0.78rem', color: 'var(--ink-dim)' }}>{txt}</span></div>
+        <div style={{ fontSize: '0.7rem', color: 'var(--ink-dim)' }}>ชื้น {r0(w.rh)}% · ฝน {r0(w.rain)}% · ลม {r0(w.wind)} กม./ชม.</div>
+      </div>
+    </div>
+  );
+}
+
 // วันที่และเวลาปัจจุบัน (แถบด้านบน) — อัพเดททุกวินาที
 function HeaderClock() {
   const [now, setNow] = React.useState(() => new Date());
@@ -160,6 +198,7 @@ const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarColla
         <ThemeToggleBtn />
         {window.NotificationBell && <window.NotificationBell onNav={onNav} />}
         {window.UserChip && <window.UserChip user={currentUser} onClick={onUserClick} />}
+        <HeaderWeather />
         <HeaderClock />
       </div>
     </div>
