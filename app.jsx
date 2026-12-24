@@ -1,3 +1,19 @@
+// ปุ่มสลับโหมดหน้าจอ ดาร์ก / ไลท์ (จำค่าไว้ในเครื่อง)
+function ThemeToggleBtn() {
+  const [t, setT] = React.useState(() => { try { return localStorage.getItem('mifs.theme') === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; } });
+  const flip = () => {
+    const n = t === 'light' ? 'dark' : 'light';
+    setT(n);
+    try { localStorage.setItem('mifs.theme', n); } catch (e) {}
+    if (n === 'light') document.documentElement.setAttribute('data-theme', 'light'); else document.documentElement.removeAttribute('data-theme');
+  };
+  return (
+    <button className="btn btn-ghost btn-sm" onClick={flip} title="สลับโหมดหน้าจอ ดาร์ก / ไลท์">
+      {t === 'light' ? '🌙 ดาร์ก' : '☀️ ไลท์'}
+    </button>
+  );
+}
+
 // Main app shell, header, sidebar, and route mounting.
 const { useState: _us, useEffect: _ue, useMemo: _um, useRef: _ur } = React;
 
@@ -127,6 +143,7 @@ const Header = ({ db, conn, pending, onTest, onLoad, onNav, onMenu, sidebarColla
         </div>
       </div>
       <div className="app-toolbar flex items-center gap-2 flex-wrap">
+        <ThemeToggleBtn />
         {window.NotificationBell && <window.NotificationBell onNav={onNav} />}
         {window.UserChip && <window.UserChip user={currentUser} onClick={onUserClick} />}
         <button className="btn btn-ghost btn-sm" onClick={onTest}>
