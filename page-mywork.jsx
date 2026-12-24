@@ -66,6 +66,11 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
     { key: 'contractor', label: 'รอผู้รับเหมาเข้ามาดำเนินการ', color: '#6cb8ff', test: r => isOut(r) && r.contractStatus === 'รอเข้ามาดำเนินการ' },
   ];
   const waitOf = (key) => { const w = WAIT.find(x => x.key === key); return w ? liveReqs.filter(w.test).sort(byUrgent) : []; };
+  // ใบแจ้งซ่อมที่ใกล้ถึง / เกินวันที่คาดว่าจะเสร็จ (ภายใน 3 วัน)
+  const dayDiff = (r) => { if (!r.eta) return null; const d = Math.round((Date.parse(String(r.eta).slice(0, 10)) - Date.parse(t0)) / 86400000); return isNaN(d) ? null : d; };
+  const dueOpen = reqs.filter(r => ['กำลังดำเนินการ', 'รออะไหล่', 'รอรับงาน'].includes(r.status) && dayDiff(r) !== null);
+  const dueOver = dueOpen.filter(r => dayDiff(r) < 0).sort((a, b) => dayDiff(a) - dayDiff(b));
+  const dueSoon = dueOpen.filter(r => dayDiff(r) >= 0 && dayDiff(r) <= 3).sort((a, b) => dayDiff(a) - dayDiff(b));
   const nowRepairs = [...assess, ...accept, ...doing];
   const nowPm = [...pmOver, ...pmDue];
 
@@ -94,7 +99,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="font-bold">{r.id} · {r.machineId}</div>
           <div style={{ color: 'var(--ink-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.machineName}{r.symptom ? ' — ' + r.symptom : ''}</div>
-          <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>พื้นที่ {r.area || '-'}{r.eta ? ' · คาดเสร็จ ' + fmtDate(r.eta) : ' · แจ้ง ' + fmtDate(r.date)}</div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>พื้นที่ {r.area || '-'}{r.eta ? ' · คาดเสร็จ ' + fmtDate(r.eta) + (dayDiff(r) === null ? '' : dayDiff(r) < 0 ? ' (เกิน ' + (-dayDiff(r)) + ' วัน)' : dayDiff(r) === 0 ? ' (วันนี้)' : dayDiff(r) <= 3 ? ' (อีก ' + dayDiff(r) + ' วัน)' : '') : ' · แจ้ง ' + fmtDate(r.date)}</div>
           {h && <div style={{ fontSize: '0.8rem', fontWeight: 600, color: h[1] }}>{h[0]}</div>}
         </div>
         <div className="flex flex-col gap-1 items-end">
@@ -146,7 +151,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
       <div style={{ fontSize: '1.6rem', color: 'var(--ink-faint)' }}>›</div>
     </button>
   );
-  const TITLES = { all: 'งานที่ต้องทำตอนนี้', repair: 'ใบแจ้งซ่อมทั้งหมดของฉัน', pm: 'งาน PM', assess: 'ต้องประเมิน / แก้ไข', accept: 'อนุมัติแล้ว รอรับงาน', doing: 'กำลังซ่อม / รออะไหล่', 'w:site': 'รอผู้รับเหมาดูหน้างาน', 'w:quote': 'รอใบเสนอราคา', 'w:po': 'รอเปิด PO', 'w:goods': 'รอส่งของ', 'w:contractor': 'รอผู้รับเหมาเข้ามาดำเนินการ' };
+  const TITLES = { all: 'งานที่ต้องทำตอนนี้', repair: 'ใบแจ้งซ่อมทั้งหมดของฉัน', pm: 'งาน PM', assess: 'ต้องประเมิน / แก้ไข', accept: 'อนุมัติแล้ว รอรับงาน', doing: 'กำลังซ่อม / รออะไหล่', 'w:site': 'รอผู้รับเหมาดูหน้างาน', 'w:quote': 'รอใบเสนอราคา', 'w:po': 'รอเปิด PO', 'w:goods': 'รอส่งของ', 'w:contractor': 'รอผู้รับเหมาเข้ามาดำเนินการ', due: 'ใบแจ้งซ่อมใกล้ถึงกำหนด / เกินกำหนด' };
 
   // ---------- หน้าทำงานเต็มของใบงานหนึ่งใบ ----------
   if (work) {
@@ -211,6 +216,7 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
               {tile('รอรับงาน', accept.length, '#ffd580', () => setTab('accept'), 'อนุมัติแล้ว พร้อมซ่อม')}
               {tile('กำลังซ่อม', doing.length + parts.length, '#6cb8ff', () => setTab('doing'), 'รวมรออะไหล่ ' + parts.length)}
               {tile('PM ถึง/เกินกำหนด', pmOver.length + pmDue.length, '#34e3a5', () => setTab('pm'), 'เกินกำหนด ' + pmOver.length)}
+              {tile('ใบแจ้งซ่อมใกล้ถึงกำหนด', dueSoon.length + dueOver.length, '#ff7a8a', () => setTab('due'), 'เกินกำหนด ' + dueOver.length + ' · ภายใน 3 วัน ' + dueSoon.length)}
             </div>
             <div style={{ fontWeight: 700, marginTop: 4 }}>ใบแจ้งซ่อมระหว่างดำเนินการ <span style={{ fontWeight: 400, fontSize: '0.8rem', color: 'var(--ink-faint)' }}>(แยกตามสถานะที่ช่างอัพเดท)</span></div>
             <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
@@ -234,6 +240,12 @@ function PageMyWork({ db, setDb, nav, currentUser, requestLogin }) {
 
       {me && tab === 'assess' && group('ต้องประเมิน / แก้ไข', assess, repairRow, 'ไม่มีงานรอประเมิน')}
       {me && tab && tab.indexOf('w:') === 0 && group(TITLES[tab], waitOf(tab.slice(2)), repairRow, 'ไม่มีงานในสถานะนี้')}
+      {me && tab === 'due' && (
+        <>
+          {group('เกินวันที่คาดว่าจะเสร็จ', dueOver, repairRow, 'ไม่มีใบแจ้งซ่อมที่เกินกำหนด')}
+          {group('ใกล้ถึงกำหนด (ภายใน 3 วัน)', dueSoon, repairRow, 'ไม่มีใบแจ้งซ่อมที่ใกล้ถึงกำหนด')}
+        </>
+      )}
       {me && tab === 'accept' && group('อนุมัติแล้ว รอรับงาน', accept, repairRow, 'ไม่มีงานรอรับ')}
       {me && tab === 'doing' && (
         <>
