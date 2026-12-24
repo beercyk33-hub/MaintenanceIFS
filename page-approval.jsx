@@ -635,11 +635,13 @@ function applyApproval(request, roleKey, slot) {
 
 // ===== ตรวจรับงานหลังช่างซ่อมเสร็จ: ผู้แจ้งซ่อม / QA / Safety ต้องตรวจรับครบ จึงเป็น "ซ่อมเสร็จ" =====
 const ACCEPT_ROLES = [
-  { key: 'reporter', label: 'ผู้แจ้งซ่อม', short: 'ผู้แจ้ง' },
+  { key: 'reporter', label: 'เจ้าของพื้นที่ / ผู้แจ้งซ่อม', short: 'เจ้าของพื้นที่' },
   { key: 'qa',       label: 'QA',          short: 'QA' },
   { key: 'safety',   label: 'Safety',      short: 'Safety' },
+  { key: 'manager',  label: 'ผจก.ซ่อมบำรุง', short: 'ผจก.ซ่อมบำรุง' },
+  { key: 'coo',      label: 'COO',         short: 'COO' },   // ตรวจรับเป็นขั้นสุดท้าย หลังขั้นอื่นครบ
 ];
-const emptyAcceptance = () => ({ reporter: { status: 'pending' }, qa: { status: 'pending' }, safety: { status: 'pending' } });
+const emptyAcceptance = () => ({ reporter: { status: 'pending' }, qa: { status: 'pending' }, safety: { status: 'pending' }, manager: { status: 'pending' }, coo: { status: 'pending' } });
 function acceptanceProgress(r) {
   const a = (r && r.acceptance) || {};
   return { accepted: ACCEPT_ROLES.filter(x => a[x.key] && a[x.key].status === 'accepted').length, total: ACCEPT_ROLES.length };
@@ -648,19 +650,21 @@ function acceptanceProgress(r) {
 const userDept = (u) => String((u && u.department) || (window.__deptOf && u ? window.__deptOf(u.username) : '') || '');
 const isQaUser = (u) => !!u && (u.role === 'QA' || (u.role === 'Admin' && /qa|qc|คุณภาพ|quality/i.test(userDept(u))));
 const isSafetyUser = (u) => !!u && (u.role === 'Safety' || (u.role === 'Admin' && /safety|she|ความปลอดภัย/i.test(userDept(u))));
-const isAcceptUser = (u) => !!u && (u.role === 'Reporter' || isQaUser(u) || isSafetyUser(u));
+const isAcceptUser = (u) => !!u && (u.role === 'Reporter' || isQaUser(u) || isSafetyUser(u) || u.role === 'COO' || (typeof canVerify === 'function' && canVerify(u)));
 // ช่องตรวจรับที่ user คนนี้ทำได้ — เฉพาะผู้ที่ล็อกอินและเกี่ยวข้องเท่านั้น (ผู้แจ้งซ่อมของพื้นที่นั้น / QA / Safety)
 function acceptSlots(user, r) {
   if (!user || !r || r.status !== 'รอตรวจรับงาน') return [];
   const a = r.acceptance || emptyAcceptance();
-  const pend = ACCEPT_ROLES.filter(x => !(a[x.key] && a[x.key].status === 'accepted'));
+  const pend = ACCEPT_ROLES.filter(x => x.key !== 'coo' && !(a[x.key] && a[x.key].status === 'accepted'));   // COO ตรวจรับผ่านปุ่มของ COO หลังขั้นอื่นครบ
   const sn = (t) => String(t || '').trim().replace(/^(นางสาว|น\.ส\.|นาย|นาง|คุณ)\s*/, '').split(/\s+/)[0];
   return pend.filter(x =>
+    (x.key === 'manager' && typeof canVerify === 'function' && canVerify(user)) ||
     (x.key === 'qa' && isQaUser(user)) ||
     (x.key === 'safety' && isSafetyUser(user)) ||
     (x.key === 'reporter' && (
       (user.role === 'Reporter' && ((window.__reporterAreas && window.__reporterAreas.includes(r.area)) || (r.reporter && sn(r.reporter) === sn(user.name)))) ||
-      // ผู้เขียนใบแจ้งซ่อมเอง (ทุกบทบาท) ตรวจรับงานของตัวเองได้
+      // เจ้าของพื้นที่ที่ระบุในใบ / ผู้เขียนใบแจ้งซ่อมเอง (ทุกบทบาท) ตรวจรับได้
+      (r.areaOwnerUser && String(r.areaOwnerUser).toLowerCase() === String(user.username || '').toLowerCase()) ||
       (r.reporter && sn(user.name) && sn(r.reporter) === sn(user.name)))));
 }
 function startAcceptance(x) {
@@ -672,7 +676,9 @@ function applyAcceptance(r, key, ok, note, user, checks) {
   if (!ok) return { ...r, status: 'กำลังดำเนินการ', acceptance: emptyAcceptance(), acceptReject: { by: meta.label, name: (user && user.name) || '', note: note || '', at: now } };
   const acc = { ...(r.acceptance || emptyAcceptance()), [key]: { status: 'accepted', name: (user && user.name) || '', note: note || '', at: now, ...(checks ? { checks } : {}) } };
   const all = ACCEPT_ROLES.every(x => acc[x.key] && acc[x.key].status === 'accepted');
-  return all ? { ...r, acceptance: acc, status: 'ซ่อมเสร็จ', completedAt: now } : { ...r, acceptance: acc };
+  // ผจก.ซ่อมบำรุง ตรวจรับ → ลายเซ็นขึ้นในช่อง ผจก.ซ่อมบำรุง/วิศวกรรม ของใบแจ้งซ่อมด้วย
+  const vf = (key === 'manager' && !r.verify && user) ? { verify: { by: user.username, name: user.name || '', at: now } } : {};
+  return all ? { ...r, ...vf, acceptance: acc, status: 'ซ่อมเสร็จ', completedAt: now } : { ...r, ...vf, acceptance: acc };
 }
 
 // ---- เมนู 'อนุมัติซ่อม' สำหรับ QA : QA กดอนุมัติซ่อมหลัง QA + Safety ประเมินครบ แล้วงานจึงไปที่ช่าง ----
@@ -736,7 +742,7 @@ const isReviewer = (u) => !!u && (isQaUser(u) || isSafetyUser(u));
 function reviewerTasks(db, u) {
   const reqs = (db && db.repairRequests) || [];
   const keys = [];
-  if (isQaUser(u)) keys.push('qaRisk', 'qaApprove');
+  if (isQaUser(u)) keys.push('qaRisk');   // อนุมัติซ่อมเป็นของ COO
   if (isSafetyUser(u)) keys.push('safety');
   const labelOf = (k) => (APPROVAL_ROLES.find(x => x.key === k) || {}).label || k;
   const risk = [], accept = [];
@@ -838,6 +844,13 @@ function PageMyRequests({ db, nav, currentUser, requestLogin }) {
 window.PageMyRequests = PageMyRequests;
 
 // ---- เมนู 'รายการที่ต้องอนุมัติ' สำหรับ COO : อนุมัติซ่อม / อนุมัติปิดงานซ่อม (กดช่องจำนวนเพื่อดูรายละเอียด) ----
+// พร้อมให้ COO ตรวจรับปิดงานหรือยัง: เจ้าของพื้นที่ / QA / Safety / ผจก.ซ่อมบำรุง ตรวจรับครบก่อน
+function cooCloseReady(r) {
+  if (!r || r.status !== 'รอตรวจรับงาน') return false;
+  const a = r.acceptance || {};
+  return ACCEPT_ROLES.filter(x => x.key !== 'coo').every(x => a[x.key] && a[x.key].status === 'accepted') && !(a.coo && a.coo.status === 'accepted');
+}
+window.cooCloseReady = cooCloseReady;
 // COO กดอนุมัติ / ไม่อนุมัติ (ไม่อนุมัติต้องระบุเหตุผล) — ใช้ในหน้ารายละเอียดใบแจ้งซ่อม
 async function cooDecide(r, kind, ok, currentUser, setDb) {
   const Sw = window.Swal;
@@ -856,10 +869,8 @@ async function cooDecide(r, kind, ok, currentUser, setDb) {
   let next;
   if (kind === 'repair') {
     next = applyApproval(r, 'qaApprove', { status: ok ? 'approved' : 'rejected', name: me, date: nowIso.slice(0, 10), note, by: 'COO' });
-  } else if (ok) {
-    next = { ...r, cooClose: { status: 'approved', name: me, at: nowIso, note } };
   } else {
-    next = { ...r, status: 'กำลังดำเนินการ', acceptance: emptyAcceptance(), cooClose: { status: 'rejected', name: me, at: nowIso, note }, acceptReject: { by: 'COO', name: me, note, at: nowIso } };
+    next = applyAcceptance(r, 'coo', ok, note, currentUser);   // อนุมัติ = ตรวจรับขั้นสุดท้าย → ซ่อมเสร็จ / ไม่อนุมัติ = ส่งกลับช่าง พร้อมเหตุผล
   }
   setDb(prev => ({ ...prev, repairRequests: prev.repairRequests.map(x => x.id === next.id ? next : x) }));
   if (window.toast) window.toast('success', ok ? 'อนุมัติเรียบร้อย' : 'บันทึกการไม่อนุมัติแล้ว');
@@ -869,7 +880,7 @@ async function cooDecide(r, kind, ok, currentUser, setDb) {
 function CooDecideButtons({ r, currentUser, setDb, onDone }) {
   if (!r || !currentUser || currentUser.role !== 'COO') return null;
   const n = r.status === 'รออนุมัติ' && window.nextApprovalRole ? window.nextApprovalRole(r) : null;
-  const kind = (n && n.key === 'qaApprove') ? 'repair' : (r.status === 'รอตรวจรับงาน' && !(r.cooClose && r.cooClose.status === 'approved') ? 'close' : null);
+  const kind = (n && n.key === 'qaApprove') ? 'repair' : (cooCloseReady(r) ? 'close' : null);
   if (!kind) return null;
   const go = async (ok) => { const done = await cooDecide(r, kind, ok, currentUser, setDb); if (done && onDone) onDone(); };
   return (
@@ -885,10 +896,10 @@ function PageCooApprove({ db, nav, currentUser }) {
   const [open, setOpen] = React.useState(null);
   const reqs = (db && db.repairRequests) || [];
   const repairList = reqs.filter(r => r && r.status === 'รออนุมัติ' && window.nextApprovalRole && (() => { const n = window.nextApprovalRole(r); return n && n.key === 'qaApprove'; })());
-  const closeList = reqs.filter(r => r && r.status === 'รอตรวจรับงาน' && !(r.cooClose && r.cooClose.status === 'approved'));
+  const closeList = reqs.filter(r => cooCloseReady(r));
   const BOXES = [
-    { k: 'repair', label: 'อนุมัติซ่อม', c: '#1fa463', hint: 'QA / Safety ประเมินความเสี่ยงครบแล้ว รออนุมัติซ่อม', list: repairList },
-    { k: 'close', label: 'อนุมัติปิดงานซ่อม', c: '#b48cff', hint: 'ช่างซ่อมเสร็จแล้ว รอตรวจรับ / ปิดงาน', list: closeList },
+    { k: 'repair', label: 'อนุมัติซ่อม', c: '#1fa463', hint: 'QA และ Safety ประเมินความเสี่ยงครบแล้ว รอ COO อนุมัติซ่อม', list: repairList },
+    { k: 'close', label: 'อนุมัติปิดงานซ่อม', c: '#b48cff', hint: 'เจ้าของพื้นที่ / QA / Safety / ผจก.ซ่อมบำรุง ตรวจรับครบแล้ว รอ COO ตรวจรับ', list: closeList },
   ];
   const openDetail = (r) => { try { localStorage.setItem('mifs.track.open', String(r.id)); } catch (e) {} if (nav) nav('repair-track'); };
   const cur = BOXES.find(b => b.k === open);
@@ -962,7 +973,6 @@ function PageReviewerWork({ db, setDb, currentUser, nav }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
         {[
           { k: 'risk', label: 'รอประเมินความเสี่ยง', n: riskList.length, c: '#ffc04b' },
-          { k: 'approve', label: 'รออนุมัติซ่อม', n: approveList.length, c: '#34e3a5' },
           { k: 'accept', label: 'รอตรวจรับงาน', n: t.accept.length, c: '#b48cff' },
         ].map(b => (
           <button key={b.k} type="button" className="glass rounded-3xl p-5" onClick={() => setOpenBox(openBox === b.k ? null : b.k)}
