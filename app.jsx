@@ -153,7 +153,7 @@ const NAV = [
   { key: 'repair-track', label: 'ติดตามงานซ่อม',     icon: 'bell'      },
   { key: 'myreq',        label: 'ใบแจ้งซ่อมของฉัน',   icon: 'wrench'    },
   { key: 'cooapprove',   label: 'รายการที่ต้องอนุมัติ', icon: 'check',    roles: ['COO'] },
-  { key: 'qa-approve',   label: 'อนุมัติซ่อม',        icon: 'check',    roles: ['QA', 'Admin'] },
+  { key: 'qa-approve',   label: 'อนุมัติซ่อม',        icon: 'check',    roles: ['__none'] },
   { key: 'verify',       label: 'ทวนสอบงานซ่อม',      icon: 'check',    users: ['tech1'] },
   { key: 'techstatus',   label: 'สถานะงานช่าง',       icon: 'user',     adminOnly: true, engOnly: true, alsoUsers: ['tech1', 'tech2', 'tech3'] },
   { key: 'pm',           label: 'บำรุงรักษา (PM)',   icon: 'calendar', hideFor: ['pd_manager', 'wh_manager'] },
