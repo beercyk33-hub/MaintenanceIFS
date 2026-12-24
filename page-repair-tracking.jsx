@@ -168,9 +168,9 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     if (r.status === 'รออะไหล่' && r.workStatus !== 'รอของ') items.push({ c: '#ff9e4b', t: 'รอของ / อะไหล่' });
     if (!items.length) items.push({ c: '#34e3a5', t: meths.includes('ส่งภายนอก') ? 'ส่งซ่อมภายนอก' : 'ช่างกำลังซ่อม' });
     let eta = '';
-    if (r.eta) { const d = Math.round((new Date(String(r.eta).slice(0, 10) + 'T00:00:00') - new Date(new Date().toDateString())) / 86400000); if (!isNaN(d)) eta = 'คาดเสร็จ ' + String(r.eta).slice(0, 10) + (d < 0 ? ' (เกิน ' + (-d) + ' วัน)' : d === 0 ? ' (วันนี้)' : ' (อีก ' + d + ' วัน)'); }
+    if (r.eta) { const d = Math.round((new Date(String(r.eta).slice(0, 10) + 'T00:00:00') - new Date(new Date().toDateString())) / 86400000); if (!isNaN(d)) eta = 'คาดเสร็จ ' + String(r.eta).slice(0, 10).split('-').reverse().map((x, i) => (i === 2 ? String(+x + 543) : x)).join('-') + (d < 0 ? ' (เกิน ' + (-d) + ' วัน)' : d === 0 ? ' (วันนี้)' : ' (อีก ' + d + ' วัน)'); }
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, whiteSpace: 'nowrap', minWidth: 190 }}>
         {items.map((x, i) => (<span key={i} style={{ color: x.c, fontWeight: 700, fontSize: '0.8rem' }}>● {x.t}</span>))}
         {eta && <span style={{ fontSize: '0.72rem', color: 'var(--ink-faint)' }}>{eta}</span>}
       </div>
@@ -241,7 +241,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                     <th>ความเร่งด่วน</th>
                     <th>อนุมัติ</th>
                     <th>ผู้รับผิดชอบ</th>
-                    {showWait && <th>กำลังรออะไร</th>}
+                    {showWait && <th style={{ whiteSpace: 'nowrap', minWidth: 200 }}>กำลังรออะไร</th>}
                     <th style={{ width: 180 }}></th>
                   </tr></thead>
                   <tbody>
@@ -274,7 +274,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                         <td><StatusTag value={r.urgency} colorMap={URGENCY_COLORS} /></td>
                         <td>{window.ApprovalDots ? <window.ApprovalDots request={r} /> : null}</td>
                         <td>{r.assignee || <span style={{ color: 'var(--ink-faint)' }}>—</span>}</td>
-                        {showWait && <td>{waitInfo(r)}</td>}
+                        {showWait && <td style={{ whiteSpace: 'nowrap' }}>{waitInfo(r)}</td>}
                         <td>
                           <div className="flex gap-1 justify-end">
                             <button className="btn btn-ghost btn-sm" title="รายละเอียด" onClick={() => setDetail(r)}>
