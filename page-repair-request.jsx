@@ -73,8 +73,11 @@ function PageRepairRequest({ db, setDb, nav }) {
     const u = form.reporter ? (db.users || []).find(x => x && String(x.name || '').replace(/\s+/g, '') === String(form.reporter).replace(/\s+/g, '')) : null;
     let d = u && u.department ? String(u.department) : '';
     if (/จัดซื้อ/.test(d)) d = 'ฝ่ายจัดซื้อ/ขนส่ง';
+    // พื้นที่ย่อยของ QC → แสดงชื่อหน่วยงานตามพื้นที่ (เช่น QC Lab micro → QC Micro)
+    const QC_DEPT = { 'QC Lab micro': 'QC Micro', 'QC Line': 'QC Line', 'QC WH': 'QC WH' };
+    if (d && /QA|QC/i.test(d) && QC_DEPT[form.area]) d = QC_DEPT[form.area];
     if (d) setForm(f => (f.department === d ? f : { ...f, department: d }));
-  }, [form.reporter]);
+  }, [form.reporter, form.area]);
   const otherUsers = allUsers.filter(u => !ownerOptions.includes(u));
   const ownerChosen = null;
 
@@ -102,6 +105,17 @@ function PageRepairRequest({ db, setDb, nav }) {
     [db.machines, form.area]
   );
 
+  // ผู้เขียนที่ Admin กำหนดไว้ประจำพื้นที่ใด → เปิดฟอร์มมาให้เป็นพื้นที่นั้นอัตโนมัติ (เช่น qc_micro → QC Lab micro)
+  const homeRef = React.useRef(false);
+  React.useEffect(() => {
+    if (homeRef.current || !meDb || !window.AreaOwners) return;
+    const un = String(meDb.username).toLowerCase();
+    const mine = Object.values(window.AreaOwners.all() || {}).filter(x => x && x.area && String(x.writers || '').split(',').map(t => t.trim().toLowerCase()).includes(un)).map(x => x.area);
+    if (!mine.length) return;
+    homeRef.current = true;
+    const a = mine.find(x => areaOptions.includes(x));
+    if (a) setForm(f => ({ ...f, area: a, machineId: '', machineName: '' }));
+  }, [meIsWriter, areaOptions.join('|')]);
   // ถ้าพื้นที่ที่เลือกอยู่นอกสิทธิ์ของแผนก (เช่น ค่าเริ่มต้น PRP) ให้ขยับไปพื้นที่แรกที่เลือกได้
   React.useEffect(() => {
     if (areaOptions.length && !areaOptions.includes(form.area)) {
