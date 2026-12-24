@@ -55,7 +55,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   };
   const inBucket = (r, key) => (key === 'รอ QA ประเมิน' ? riskPending(r, 'qaRisk') : key === 'รอ Safety ประเมิน' ? riskPending(r, 'safety') : stOf(r) === key);
   // ตรวจรับงานแล้ว (ในส่วนของฉัน) → งานหายจากรายการรอตรวจรับงานของคนนั้น
-  const doneByMe = (r) => !!currentUser && currentUser.role !== 'COO' && r.status === 'รอตรวจรับงาน' && (window.isAcceptUser ? window.isAcceptUser(currentUser) : ['QA', 'Safety', 'Reporter'].includes(currentUser.role)) && !!window.acceptSlots && window.acceptSlots(currentUser, r).length === 0;
+  const doneByMe = (r) => false && !!currentUser && currentUser.role !== 'COO' &&   /* แสดงใบรอตรวจรับทุกใบ (ไม่ซ่อนใบที่ตรวจรับในส่วนของตัวเองแล้ว) */ r.status === 'รอตรวจรับงาน' && (window.isAcceptUser ? window.isAcceptUser(currentUser) : ['QA', 'Safety', 'Reporter'].includes(currentUser.role)) && !!window.acceptSlots && window.acceptSlots(currentUser, r).length === 0;
 
   // Counts per status (incl. legacy records with unknown status falling back to "รอรับงาน")
   const counts = React.useMemo(() => {
@@ -169,6 +169,18 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   })();
   window.__trkLabel = (k) => (k === 'กำลังดำเนินการ' ? 'อยู่ระหว่างดำเนินการ' : window.statusLabel(k));
   const waitInfo = (r) => {
+    if (r.status === 'รอตรวจรับงาน') {
+      const a = r.acceptance || {};
+      const pend = (window.ACCEPT_ROLES || []).filter(x => !(a[x.key] && a[x.key].status === 'accepted'));
+      const ready = window.cooCloseReady && window.cooCloseReady(r);
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, whiteSpace: 'nowrap', minWidth: 190 }}>
+          {pend.length === 0 && <span style={{ color: '#34e3a5', fontWeight: 700, fontSize: '0.8rem' }}>ตรวจรับครบแล้ว</span>}
+          {pend.map(x => (<span key={x.key} style={{ color: x.key === 'coo' && !ready ? 'var(--ink-faint)' : '#b48cff', fontWeight: 700, fontSize: '0.8rem' }}>● รอ {x.short} ตรวจรับ{x.key === 'coo' && !ready ? ' (หลังขั้นอื่นครบ)' : ''}</span>))}
+          {(window.ACCEPT_ROLES || []).filter(x => a[x.key] && a[x.key].status === 'accepted').map(x => (<span key={x.key} style={{ fontSize: '0.72rem', color: 'var(--ink-faint)' }}>✓ {x.short}: {a[x.key].name || ''}</span>))}
+        </div>
+      );
+    }
     const items = [];
     const meths = Array.isArray(r.techMethods) ? r.techMethods : [];
     if (r.contractStatus) items.push({ c: '#c28bff', t: 'ผู้รับเหมา: ' + r.contractStatus });
@@ -184,7 +196,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
       </div>
     );
   };
-  const showWait = selectedStatus === 'กำลังดำเนินการ' || selectedStatus === 'รออะไหล่';
+  const showWait = selectedStatus === 'กำลังดำเนินการ' || selectedStatus === 'รออะไหล่' || selectedStatus === 'รอตรวจรับงาน';
 
   // === Drill-down view: list for one status ===
   if (selectedStatus) {
@@ -249,7 +261,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                     <th>ความเร่งด่วน</th>
                     <th>อนุมัติ</th>
                     <th>ผู้รับผิดชอบ</th>
-                    {showWait && <th style={{ whiteSpace: 'nowrap', minWidth: 200 }}>กำลังรออะไร</th>}
+                    {showWait && <th style={{ whiteSpace: 'nowrap', minWidth: 200 }}>{selectedStatus === 'รอตรวจรับงาน' ? 'รอใครตรวจรับ' : 'กำลังรออะไร'}</th>}
                     <th style={{ width: 180 }}></th>
                   </tr></thead>
                   <tbody>
