@@ -81,6 +81,10 @@ function PageRepairRequest({ db, setDb, nav }) {
   const otherUsers = allUsers.filter(u => !ownerOptions.includes(u));
   const ownerChosen = null;
 
+  // พื้นที่ที่ผู้ใช้นี้ถูกกำหนดเป็นผู้เขียนไว้ (แม้ยังไม่มีเครื่องจักรในพื้นที่นั้น ก็ให้เลือกได้)
+  const myAreas = (meDb && window.AreaOwners)
+    ? Object.values(window.AreaOwners.all() || {}).filter(x => x && x.area && String(x.writers || '').split(',').map(t => t.trim().toLowerCase()).includes(String(meDb.username).toLowerCase())).map(x => x.area)
+    : [];
   // Area list = standard areas + any area that machines actually use (e.g. SHE, ACC, OFFICE)
   const areaOptions = React.useMemo(() => {
     const list = [...AREAS];
@@ -97,8 +101,10 @@ function PageRepairRequest({ db, setDb, nav }) {
     if (!scope) return list;
     const f = list.filter(x => scope.includes(x));
     const used = f.filter(x => db.machines.some(m => m.area === x));
-    return used.length ? used : f;
-  }, [db.machines]);
+    const base2 = used.length ? used : f;
+    const extra = myAreas.filter(x => f.includes(x) && !base2.includes(x));
+    return extra.length ? [...base2, ...extra] : base2;
+  }, [db.machines, myAreas.join('|')]);
   // Machines of the chosen production line / area
   const areaMachines = React.useMemo(
     () => db.machines.filter(m => m.area === form.area).sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true })),
