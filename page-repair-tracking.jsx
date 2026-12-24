@@ -34,7 +34,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
     { key: 'รอรับงาน',        icon: 'bell',     accent: '#ffc04b', tint: 'rgba(255,192,75,0.14)',  border: 'rgba(255,192,75,0.34)',  desc: 'QA/Safety อนุมัติแล้ว รอช่างเข้าซ่อม' },
     { key: 'กำลังดำเนินการ',  icon: 'bolt',     accent: '#6cb8ff', tint: 'rgba(108,184,255,0.14)', border: 'rgba(108,184,255,0.34)', desc: 'ช่างกำลังซ่อมอยู่' },
     { key: 'รออะไหล่',        icon: 'calendar', accent: '#ff9e4b', tint: 'rgba(255,158,75,0.14)',  border: 'rgba(255,158,75,0.34)',  desc: 'รออะไหล่/รอผู้รับจ้างภายนอก' },
-    { key: 'รอตรวจรับงาน',   icon: 'check',    accent: '#b48cff', tint: 'rgba(180,140,255,0.14)', border: 'rgba(180,140,255,0.34)', desc: 'ช่างซ่อมเสร็จแล้ว รอผู้แจ้งซ่อม / QA / Safety ตรวจรับงาน' },
+    { key: 'รอตรวจรับงาน',   icon: 'check',    accent: '#b48cff', tint: 'rgba(180,140,255,0.14)', border: 'rgba(180,140,255,0.34)', desc: 'ช่างซ่อมเสร็จแล้ว รอเจ้าของพื้นที่ / QA / Safety / ผจก.ซ่อมบำรุง ตรวจรับ แล้วจึงถึง COO' },
     { key: 'ซ่อมเสร็จ',       icon: 'check',    accent: '#34e3a5', tint: 'rgba(52,227,165,0.14)',  border: 'rgba(52,227,165,0.34)',  desc: 'งานปิดสมบูรณ์ มีบันทึกการซ่อม' },
     { key: 'ยกเลิก',          icon: 'close',    accent: '#9ab0d6', tint: 'rgba(154,176,214,0.10)', border: 'rgba(154,176,214,0.30)', desc: 'ยกเลิกใบงาน ไม่ดำเนินการต่อ' },
   ];
@@ -150,7 +150,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
   };
 
   const closeWork = async (r) => {
-    if (!await confirmDialog('ปิดงานซ่อม?', r.id + ' ' + r.machineId + ' - จะถูกตั้งสถานะเป็น "รอตรวจรับงาน" (ผู้แจ้งซ่อม / QA / Safety ตรวจรับต่อ)', 'ปิดงาน')) return;
+    if (!await confirmDialog('ปิดงานซ่อม?', r.id + ' ' + r.machineId + ' - จะถูกตั้งสถานะเป็น "รอตรวจรับงาน" (เจ้าของพื้นที่ / QA / Safety / ผจก.ซ่อมบำรุง ตรวจรับ แล้วจึงถึง COO)', 'ปิดงาน')) return;
     setDb(prev => ({
       ...prev,
       repairRequests: prev.repairRequests.map(x => x.id === r.id ? window.startAcceptance(x) : x),
@@ -325,7 +325,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                    {detail && !!setDb && (() => { const hs = (db.repairHistory || []).filter(x => x.requestId === detail.id); return hs.length > 0 && window.canEditRepairHistory(currentUser, hs[0]); })() && (<button className="btn btn-primary" onClick={() => window.dispatchEvent(new window.CustomEvent('mifs:edit-history', { detail: { reqId: detail.id } }))}><Icon name="edit" size={14} /> แก้ไขข้อมูลการซ่อม</button>)}
                    {detail && window.acceptSlots && window.acceptSlots(currentUser, liveOf(detail)).length > 0 && (<button className="btn btn-primary" onClick={() => doAccept(liveOf(detail))}><Icon name="check" size={14} /> ตรวจรับงาน</button>)}
                  {detail && window.CooDecideButtons && <window.CooDecideButtons r={liveOf(detail)} currentUser={currentUser} setDb={setDb} onDone={() => setDetail(null)} />}
-                   {detail && window.ApprovalDialog && window.awaitingApproval && window.awaitingApproval(liveOf(detail)) && ((window.isQaUser && window.isQaUser(currentUser)) || (window.isSafetyUser && window.isSafetyUser(currentUser))) && (<button className="btn btn-primary" onClick={() => { const d = liveOf(detail); setDetail(null); setApproving(d); }}><Icon name="check" size={14} /> ประเมินความเสี่ยง / อนุมัติ</button>)}
+                   {detail && window.ApprovalDialog && window.awaitingApproval && window.awaitingApproval(liveOf(detail)) && ((window.nextApprovalRole && window.nextApprovalRole(liveOf(detail)) || {}).key !== 'qaApprove') && ((window.isQaUser && window.isQaUser(currentUser)) || (window.isSafetyUser && window.isSafetyUser(currentUser))) && (<button className="btn btn-primary" onClick={() => { const d = liveOf(detail); setDetail(null); setApproving(d); }}><Icon name="check" size={14} /> ประเมินความเสี่ยง / อนุมัติ</button>)}
                    {detail && window.canVerify && window.canVerify(currentUser) && !liveOf(detail).verify && ['รอตรวจรับงาน','ซ่อมเสร็จ'].includes(liveOf(detail).status) && (<button className="btn btn-primary" onClick={() => window.verifyJob(liveOf(detail), currentUser, setDb)}><Icon name="check" size={14} /> ทวนสอบงานซ่อม</button>)}
                    <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                      <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
@@ -442,7 +442,7 @@ function PageRepairTracking({ db, setDb, nav, currentUser, requestLogin }) {
                  <button className="btn btn-ghost" onClick={() => setDetail(null)}>ปิด</button>
                  {detail && window.acceptSlots && window.acceptSlots(currentUser, liveOf(detail)).length > 0 && (<button className="btn btn-primary" onClick={() => doAccept(liveOf(detail))}><Icon name="check" size={14} /> ตรวจรับงาน</button>)}
                  {detail && window.CooDecideButtons && <window.CooDecideButtons r={liveOf(detail)} currentUser={currentUser} setDb={setDb} onDone={() => setDetail(null)} />}
-                 {detail && window.ApprovalDialog && window.awaitingApproval && window.awaitingApproval(liveOf(detail)) && ((window.isQaUser && window.isQaUser(currentUser)) || (window.isSafetyUser && window.isSafetyUser(currentUser))) && (<button className="btn btn-primary" onClick={() => { const d = liveOf(detail); setDetail(null); setApproving(d); }}><Icon name="check" size={14} /> ประเมินความเสี่ยง / อนุมัติ</button>)}
+                 {detail && window.ApprovalDialog && window.awaitingApproval && window.awaitingApproval(liveOf(detail)) && ((window.nextApprovalRole && window.nextApprovalRole(liveOf(detail)) || {}).key !== 'qaApprove') && ((window.isQaUser && window.isQaUser(currentUser)) || (window.isSafetyUser && window.isSafetyUser(currentUser))) && (<button className="btn btn-primary" onClick={() => { const d = liveOf(detail); setDetail(null); setApproving(d); }}><Icon name="check" size={14} /> ประเมินความเสี่ยง / อนุมัติ</button>)}
                    {detail && window.canVerify && window.canVerify(currentUser) && !liveOf(detail).verify && ['รอตรวจรับงาน','ซ่อมเสร็จ'].includes(liveOf(detail).status) && (<button className="btn btn-primary" onClick={() => window.verifyJob(liveOf(detail), currentUser, setDb)}><Icon name="check" size={14} /> ทวนสอบงานซ่อม</button>)}
                    <button className="btn" onClick={() => { const d = detail; setDetail(null); setFormSheet(d); }}>
                    <Icon name="file" size={14} /> ใบแจ้งซ่อม (PDF)
